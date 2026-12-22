@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>DSS Spatial-Cue Calibration (testing)</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DSST">
+<meta name="theme-color" content="#ffffff">
+<style>
+  :root { --ink:#111; --muted:#666; --line:#ddd; --accent:#1f5fbf; --sym:rgb(210,59,130); --btn:rgb(57,36,113); --digit:#2c2c2c; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#fff; color:var(--ink);
+    font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body { overscroll-behavior:none; }
+  .screen { display:none; position:fixed; inset:0; overflow:auto; }
+  .screen.active { display:block; }
+  .panel { max-width:760px; margin:0 auto; padding:calc(24px + env(safe-area-inset-top)) 20px 48px; }
+  h1 { font-size:1.45rem; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 16px; }
+  fieldset { border:1px solid var(--line); border-radius:10px; padding:12px 16px 14px; margin:0 0 14px; }
+  legend { font-weight:600; padding:0 6px; }
+  .row { display:grid; grid-template-columns: 190px 1fr; gap:8px 14px; align-items:center; margin:8px 0; }
+  .row label { color:#333; }
+  .row .val { font-variant-numeric:tabular-nums; color:var(--muted); font-size:.9rem; margin-left:8px; }
+  input[type=text], input[type=number], select { font:inherit; padding:8px 10px; border:1px solid #bbb; border-radius:8px; width:100%; max-width:320px; background:#fff; }
+  input[type=range] { width:min(260px, 60%); vertical-align:middle; }
+  .seg { display:inline-flex; border:1px solid #bbb; border-radius:8px; overflow:hidden; flex-wrap:wrap; }
+  .seg label { padding:7px 12px; cursor:pointer; border-right:1px solid #ddd; user-select:none; }
+  .seg label:last-child { border-right:0; }
+  .seg input { display:none; }
+  .seg input:checked + span { font-weight:600; color:var(--accent); }
+  .seg label:has(input:checked) { background:#eef3fc; }
+  button { font:inherit; padding:11px 20px; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; touch-action:manipulation; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
+  .note { font-size:.88rem; color:var(--muted); }
+  .err { color:#b00020; font-size:.9rem; min-height:1.2em; }
+  details { border:1px solid var(--line); border-radius:10px; padding:10px 16px; margin:14px 0; }
+  details summary { cursor:pointer; font-weight:600; }
+  details li { margin:5px 0; font-size:.92rem; }
+  code { background:#f3f3f3; padding:1px 4px; border-radius:4px; font-size:.88em; }
+  .center { text-align:center; }
+  .bigmsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .bigmsg .box { max-width:600px; text-align:center; }
+  .bigmsg h1 { font-size:1.6rem; margin-bottom:10px; }
+  textarea { width:100%; height:160px; font:12px/1.3 ui-monospace, Menlo, monospace; }
+  table.sum { border-collapse:collapse; margin:10px auto; font-variant-numeric:tabular-nums; }
+  table.sum td, table.sum th { border-bottom:1px solid #eee; padding:4px 10px; text-align:right; font-size:.92rem; }
+  table.sum th:first-child, table.sum td:first-child { text-align:left; }
+  @media (max-width:600px) { table.sum td, table.sum th { padding:3px 4px; font-size:.72rem; } }
+
+  /* Task screen */
+  #task { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; overflow:hidden; cursor:default; }
+  #arena { position:absolute; inset:0; }
+  .tsym, .ksym { position:absolute; color:var(--sym); pointer-events:none; }
+  .tsym svg, .ksym svg { width:100%; height:100%; display:block; }
+  .kdig { position:absolute; color:var(--digit); pointer-events:none; text-align:center; font-variant-numeric:tabular-nums; line-height:1; }
+  .dbtn { position:absolute; border:1.5px solid var(--btn); background:#fff; color:var(--btn); display:flex; align-items:center; justify-content:center;
+          pointer-events:none; font-variant-numeric:tabular-nums; line-height:1; }
+  .dbtn.wrong { border-color:#d00; box-shadow:0 0 0 3px rgba(220,0,0,.3); }
+  .dbtn.press { background:#efeaf7; }
+  /* Rectangular peripheral-dimming cue (like Trails A): full-screen translucent black overlay with a soft-edged rectangular
+     hole over the matching symbol and its two neighbours. Everything inside the hole is untouched. */
+  #cue { position:fixed; inset:0; pointer-events:none; visibility:hidden; z-index:5; }
+  .cueIn { position:absolute; inset:0; }
+  #hud { position:absolute; left:calc(10px + env(safe-area-inset-left)); top:calc(6px + env(safe-area-inset-top)); font-size:13px; color:#888; pointer-events:none; font-variant-numeric:tabular-nums; z-index:6; }
+  #task.clean #hud { display:none; }
+  #task.clean #exitBtn { opacity:.18; }
+  #exitBtn { position:absolute; z-index:10; right:calc(8px + env(safe-area-inset-right)); top:calc(4px + env(safe-area-inset-top)); padding:4px 10px; font-size:12px; border-radius:6px; background:#fff; color:#999; border:1px solid #ddd; }
+  #rotate .phone { width:60px; height:100px; border:4px solid #333; border-radius:12px; margin:0 auto 22px; animation:rot 2.2s ease-in-out infinite; }
+  @keyframes rot { 0%,25% { transform:rotate(0deg); } 60%,100% { transform:rotate(-90deg); } }
+  #rotOverlay { position:fixed; inset:0; z-index:20; background:#fff; display:none; align-items:center; justify-content:center; text-align:center; padding:20px; }
+  /* Visual instructions */
+  .instrWrap { min-height:100%; display:flex; align-items:center; justify-content:center; padding:calc(12px + env(safe-area-inset-top)) 16px 16px; }
+  .instrBox { max-width:760px; width:100%; text-align:center; }
+  .instrBox h1 { font-size:1.4rem; margin:0 0 6px; }
+  .instrFig { width:100%; max-width:760px; max-height:52vh; display:block; margin:0 auto; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .isub { margin:6px 0; font-size:.95rem; }
+  /* step-by-step animation, looping */
+  .ist { opacity:0; animation:10s infinite both; }
+  .s1 { animation-name:ist1; } .s2 { animation-name:ist2; }
+  .ist2s { opacity:0; animation:17s infinite both; }
+  .b0 { animation-name:isb0; } .b1 { animation-name:isb1; } .b2 { animation-name:isb2; }
+  @keyframes isb0 { 0%, 3% { opacity:0; } 6%, 37.6% { opacity:1; } 40.6%, 100% { opacity:0; } }
+  @keyframes isb1 { 0%, 43% { opacity:0; } 46.5%, 94% { opacity:1; } 100% { opacity:0; } }
+  @keyframes isb2 { 0%, 59.4% { opacity:0; } 63%, 94% { opacity:1; } 100% { opacity:0; } }
+  .ph { opacity:0; transition:opacity .4s; } .ph.on { opacity:1; }
+  .tryMsg { font-size:1.7rem; font-weight:600; color:#333; padding:18vh 0; }
+  .tryHi { animation:tryPulse 1.1s ease-in-out infinite; }
+  .tryHand { animation:tryHand .9s ease-in-out infinite; }
+  @keyframes tryHand { 0%, 100% { opacity:1; } 50% { opacity:.15; } }
+  @keyframes tryPulse { 0%, 100% { stroke-opacity:1; } 50% { stroke-opacity:.35; } }
+  .ilead { margin:4px auto 8px; max-width:620px; font-size:1rem; color:#444; }
+  @keyframes ist1 { 0% { opacity:0; } 4%, 92% { opacity:1; } 100% { opacity:0; } }
+  @keyframes ist2 { 0%, 32% { opacity:0; } 38%, 92% { opacity:1; } 100% { opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .ist, .ist2s { animation:none; opacity:1; } .b0 { opacity:0 !important; } }
+  /* short landscape screens (phones): keep the example centred, buttons centred below it */
+  @media (max-height:500px) and (orientation:landscape) {
+    .instrWrap { padding:calc(6px + env(safe-area-inset-top)) 12px 8px; }
+    .instrBox h1 { font-size:1.05rem; margin:0 0 2px; }
+    .instrFig { max-height:calc(100vh - 96px); max-height:calc(100dvh - 96px); }
+    #instr2 .instrFig { max-height:calc(100vh - 72px); max-height:calc(100dvh - 72px); }
+    .instrBox .actions { margin-top:10px !important; }
+    .instrBox .actions button { padding:7px 14px; font-size:.95rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Symbol set (original simple glyphs, 100x100 viewBox, filled with currentColor) -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="s0" viewBox="0 0 100 100"><path fill="currentColor" d="M58 4 L18 56 H46 L38 96 L82 40 H54 Z"/></symbol>
+    <symbol id="s1" viewBox="0 0 100 100"><path fill="currentColor" d="M53.3 6.1 A44 44 0 1 0 90.3 67.8 A36 36 0 0 1 53.3 6.1 Z"/></symbol>
+    <symbol id="s2" viewBox="0 0 100 100"><path fill="currentColor" d="M50 4 C50 4 16 46 16 64 A34 34 0 0 0 84 64 C84 46 50 4 50 4 Z"/></symbol>
+    <symbol id="s3" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="10"/><circle cx="50" cy="50" r="15" fill="currentColor"/></symbol>
+    <symbol id="s4" viewBox="0 0 100 100"><path fill="currentColor" d="M50 4 L61 37 H96 L68 58 L79 92 L50 71 L21 92 L32 58 L4 37 H39 Z"/></symbol>
+    <symbol id="s5" viewBox="0 0 100 100"><path fill="currentColor" d="M50 90 C20 68 6 52 6 34 A22 22 0 0 1 50 24 A22 22 0 0 1 94 34 C94 52 80 68 50 90 Z"/></symbol>
+    <symbol id="s6" viewBox="0 0 100 100"><path fill="currentColor" d="M36 6 H64 V36 H94 V64 H64 V94 H36 V64 H6 V36 H36 Z"/></symbol>
+    <symbol id="s7" viewBox="0 0 100 100"><circle cx="50" cy="50" r="22" fill="currentColor"/><g stroke="currentColor" stroke-width="9" stroke-linecap="round"><path d="M50 6V18M50 82V94M6 50H18M82 50H94M19 19L27 27M73 73L81 81M81 19L73 27M27 73L19 81"/></g></symbol>
+    <symbol id="s8" viewBox="0 0 100 100"><path fill="currentColor" d="M10 8 H90 L58 50 L90 92 H10 L42 50 Z"/></symbol>
+  </defs>
+</svg>
+
+<!-- ============ SETUP SCREEN ============ -->
+<section id="setup" class="screen active">
+<div class="panel">
+  <h1>Digit Symbol Substitution · Spatial-Cue Device Calibration</h1>
+  <p class="sub"><b>Testing version · build 2026-12-18m</b> · Configure the session, then start. All data stay in this browser until you export. <a href="https://dlhuynh.github.io/trails-a/">Trails A version</a></p>
+
+  <fieldset>
+    <legend>Session</legend>
+    <div class="row"><label for="pid">Participant / session ID</label><input id="pid" type="text" autocomplete="off" placeholder="e.g. P001-S1"></div>
+    <div class="row"><label>Device category</label>
+      <div class="seg">
+        <label><input type="radio" name="device" value="Tablet"><span>Tablet</span></label>
+        <label><input type="radio" name="device" value="Smartphone"><span>Smartphone</span></label>
+        <label><input type="radio" name="device" value="Computer"><span>Computer</span></label>
+      </div>
+    </div>
+    <div class="row"><span></span><span class="note" id="deviceGuess"></span></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Stimulus</legend>
+    <div class="row"><label for="scalePct">Stimulus size</label>
+      <div><input id="scalePct" type="range" min="40" max="100" step="1" value="82"><span class="val" id="scalePctVal"></span></div></div>
+    <div class="row"><span></span><span class="note">% of the largest size that fits the screen. The layout keeps the proportions measured from the BrainCheck Assess reference screen (73% reproduces its size on that window). Default 82% on a smartphone, 60% on a tablet or computer; it resets when you change the device category. Unit P = column pitch.</span></div>
+    <div class="row"><label for="symSize">Key symbol size</label>
+      <div><input id="symSize" type="range" min="0.4" max="1.4" step="0.02" value="1.04"><span class="val" id="symSizeVal"></span></div></div>
+    <div class="row"><label for="colSpace">Column spacing</label>
+      <div><input id="colSpace" type="range" min="1" max="2" step="0.05" value="1.45"><span class="val" id="colSpaceVal"></span></div></div>
+    <div class="row"><label for="digScale">Key digit size</label>
+      <div><input id="digScale" type="range" min="0.8" max="2" step="0.05" value="1.2"><span class="val" id="digScaleVal"></span></div></div>
+    <div class="row"><label for="btnScale">Answer button size</label>
+      <div><input id="btnScale" type="range" min="0.8" max="1.8" step="0.05" value="1.3"><span class="val" id="btnScaleVal"></span></div></div>
+    <div class="row"><label for="tgtScale">Target symbol size</label>
+      <div><input id="tgtScale" type="range" min="0.8" max="2.2" step="0.05" value="1.5"><span class="val" id="tgtScaleVal"></span></div></div>
+    <div class="row"><span></span><span class="note">Horizontal distance between columns (digits, symbols and answer buttons) relative to the reference screen; 1.45 ≈ +20% on top of the earlier +20%. Sizes are set separately (key symbol, key digit, answer button and target size, all relative to the reference screen). Rows keep their reference positions; the target sits a little higher.</span></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Condition &amp; cue</legend>
+    <div class="row"><label>Condition</label>
+      <div class="seg">
+        <label><input type="radio" name="cond" value="Original" checked><span>Original</span></label>
+        <label><input type="radio" name="cond" value="Controlled"><span>Controlled (cue)</span></label>
+      </div>
+    </div>
+    <div id="cueSettings">
+      <div class="row"><label>Cue duration</label>
+        <div class="seg">
+          <label><input type="radio" name="cuedur" value="100"><span>100 ms</span></label>
+          <label><input type="radio" name="cuedur" value="200" checked><span>200 ms</span></label>
+          <label><input type="radio" name="cuedur" value="300"><span>300 ms</span></label>
+          <label><input type="radio" name="cuedur" value="400"><span>400 ms</span></label>
+          <label><input type="radio" name="cuedur" value="500"><span>500 ms</span></label>
+        </div>
+      </div>
+      <div class="row"><label for="cueWin">Spotlight width</label>
+        <div><input id="cueWin" type="range" min="1" max="5" step="0.1" value="2.1"><span class="val" id="cueWinVal"></span></div></div>
+      <div class="row"><label>Spotlight height</label>
+        <div class="seg">
+          <label><input type="radio" name="cueVert" value="digits" checked><span>Symbols + digits above</span></label>
+          <label><input type="radio" name="cueVert" value="symbols"><span>Symbols only</span></label>
+        </div>
+      </div>
+      <div class="row"><label>Cue style</label>
+        <div class="seg">
+          <label><input type="radio" name="cueStyle" value="full" checked><span>Dim everything outside</span></label>
+          <label><input type="radio" name="cueStyle" value="ring"><span>Dimming ring</span></label>
+        </div>
+      </div>
+      <div class="row"><label for="cueRing">Ring width</label>
+        <div><input id="cueRing" type="range" min="0" max="1.5" step="0.05" value="0.15"><span class="val" id="cueRingVal"></span></div></div>
+      <div class="row"><span></span><span class="note">Dimming ring: the screen stays white everywhere, including inside the spotlight; only a soft gray ring around the spotlight is darkened. Ring width = fully darkened part (× P); each side also fades in and out over the edge softness.</span></div>
+      <div class="row"><label for="cueOpac">Dimming intensity</label>
+        <div><input id="cueOpac" type="range" min="0.03" max="0.5" step="0.01" value="0.1"><span class="val" id="cueOpacVal"></span></div></div>
+      <div class="row"><label for="cueFeather">Edge softness</label>
+        <div><input id="cueFeather" type="range" min="0.05" max="1" step="0.05" value="0.5"><span class="val" id="cueFeatherVal"></span></div></div>
+      <div class="row"><label for="cueJitter">Horizontal jitter</label>
+        <div><input id="cueJitter" type="range" min="0" max="1" step="0.05" value="0.5"><span class="val" id="cueJitterVal"></span></div></div>
+      <div class="row"><label for="cueDelay">Cue onset delay (ms)</label>
+        <div><input id="cueDelay" type="number" min="0" max="2000" step="10" value="0" style="max-width:120px"> <span class="note">after each new stimulus appears (0 = same frame)</span></div></div>
+      <div class="row"><span></span><span class="note">Like Trails A, the cue slightly darkens the whole screen except a soft-edged rectangular spotlight over the matching symbol and its two neighbours (width in column pitches; default 2.1 = the matching symbol plus part of each neighbour; 3.0 = one full symbol on each side). By default the spotlight also covers the digits above those symbols, so the needed digit is never dimmed. The spotlight is shifted randomly left/right (jitter) but the matching symbol always stays fully inside.</span></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Session structure</legend>
+    <div class="row"><label for="nPractice">Practice trials</label><input id="nPractice" type="number" min="1" max="30" value="5" style="max-width:120px"></div>
+    <div class="row"><label for="testSecs">Test duration (s)</label><input id="testSecs" type="number" min="10" max="600" value="60" style="max-width:120px"></div>
+    <div class="row"><label>After a wrong answer</label>
+      <div class="seg">
+        <label><input type="radio" name="errMode" value="advance" checked><span>Go to next trial</span></label>
+        <label><input type="radio" name="errMode" value="retry"><span>Must answer correctly</span></label>
+      </div>
+    </div>
+    <div class="row"><label for="shuffleKey">Key</label>
+      <div><label><input id="shuffleKey" type="checkbox" checked> new random symbol–digit key on every trial</label></div></div>
+    <div class="row"><label for="itiMs">Gap between trials (ms)</label>
+      <div><input id="itiMs" type="number" min="0" max="2000" step="50" value="0" style="max-width:120px"> <span class="note">blank screen between trials (0 = next stimulus appears immediately)</span></div></div>
+    <div class="row"><label for="cdSecs">Countdown</label>
+      <div><input id="cdSecs" type="number" min="0" max="10" step="1" value="5" style="max-width:120px"> <span class="note">seconds of countdown (5–4–3–2–1) before practice and test (0 = off)</span></div></div>
+    <div class="row"><label for="hudOpt">Progress / timer</label>
+      <div><label><input id="hudOpt" type="checkbox" checked> show practice count / time left during the task</label></div></div>
+    <div class="row"><label for="landOpt">Landscape</label>
+      <div><label><input id="landOpt" type="checkbox"> require landscape: ask the participant to rotate the device first</label></div></div>
+    <div class="row"><label for="readyDelay">Delay after rotation (ms)</label>
+      <div><input id="readyDelay" type="number" min="0" max="10000" step="250" value="2000" style="max-width:120px"></div></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Data upload (optional)</legend>
+    <div class="row"><label for="upUrl">Upload URL</label><input id="upUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    <div class="row"><label for="upKey">Upload key</label><input id="upKey" type="text" autocomplete="off" spellcheck="false" placeholder="shared secret set in the script"></div>
+    <div class="row"><label for="upAuto">Automatic</label>
+      <div><label><input id="upAuto" type="checkbox" checked> upload each session's CSV when the session ends (saved to Google Drive and/or emailed, as set in the script)</label></div></div>
+    <div class="row"><span></span><div><button type="button" class="secondary" id="upTest">Test connection</button> <span class="note" id="upTestMsg"></span></div></div>
+    <div class="row"><span></span><span class="note">Uses a Google Apps Script web app that you deploy under your own Google account. These three settings are remembered in this browser. Data always stay stored locally too, so you can still download them if an upload fails.</span></div>
+  </fieldset>
+
+  <div class="err" id="setupErr"></div>
+  <div class="actions">
+    <button id="toInstr">Continue to instructions</button>
+    <button class="secondary" id="exportBtnSetup">Export stored data (CSV)</button>
+    <span class="note" id="storedInfo" style="align-self:center"></span>
+  </div>
+
+  <details>
+    <summary>Timing method &amp; definitions</summary>
+    <ul>
+      <li><b>Trial.</b> One target symbol + one key. A new stimulus (new target and, by default, a reshuffled key) is drawn inside a <code>requestAnimationFrame</code> callback; that callback's timestamp is the stimulus onset. The target never repeats on consecutive trials.</li>
+      <li><b>Response.</b> <code>pointerdown</code> on an answer button; <code>event.timeStamp</code> (performance.now timebase) is the response time. Taps outside the buttons are logged as <code>off_target</code> and do not end the trial.</li>
+      <li><b>RT</b> = response time − stimulus onset of that trial. <code>rt_minus_cue_ms</code> subtracts the measured on-screen cue duration. In “must answer correctly” mode, each retry also gets <code>rt_from_prev_response_ms</code>.</li>
+      <li><b>Test</b> ends exactly when the time limit elapses; an unfinished trial is logged as <code>time_expired</code> and not counted. Practice ends after the set number of trials, then the participant can repeat it or start the test.</li>
+      <li><b>Cue</b> onset/offset are set inside rAF callbacks; offset when both the rAF timestamp and performance.now show ≥ nominal − 3 ms. Measured durations and frame counts are logged. A response before offset ends the cue.</li>
+      <li><b>Limits.</b> Timer resolution ≈ 0.1–1 ms depending on browser; touch-to-event and display latency are not measurable in-browser and differ by device.</li>
+      <li><b>Layout</b> (units of column pitch P, from the reference screen): block 8.9 P × 6.02 P; target 0.89 P centred 0.45 P from the top; key digits centred at 2.35 P (font 0.81 P); key symbols centred at 3.36 P; answer buttons 0.89 × 1.14 P starting at 4.88 P.</li>
+    </ul>
+  </details>
+</div>
+</section>
+
+<!-- ============ INSTRUCTIONS ============ -->
+<section id="instr" class="screen">
+  <div class="instrWrap"><div class="instrBox">
+    <h1>How to play</h1>
+    <div id="fig1"></div>
+    <div class="actions" style="justify-content:center;margin-top:44px">
+      <button id="instrOk">I understand</button>
+      <button class="secondary" id="instrBack">Back to settings</button>
+    </div>
+  </div></div>
+</section>
+
+<!-- ============ INSTRUCTIONS 2 (spotlight, Controlled condition) ============ -->
+<section id="instr2" class="screen">
+  <div class="instrWrap"><div class="instrBox">
+    <div id="tryMsg" class="tryMsg" style="display:none">Now it’s your turn to try</div>
+    <div id="fig2"></div>
+    <div class="actions" style="justify-content:center;margin-top:44px">
+      <button class="secondary" id="instrRepeat">Show the instructions again</button>
+      <button id="instrStart" style="display:none">Start practice</button>
+    </div>
+  </div></div>
+  <div id="demoCue" class="ph" style="position:fixed;inset:0;pointer-events:none;z-index:5"><div class="cueIn"></div></div>
+</section>
+
+<!-- ============ PRACTICE DONE ============ -->
+<section id="pracDone" class="screen">
+  <div class="bigmsg"><div class="box">
+    <h1>Practice complete</h1>
+    <p id="pracDoneText"></p>
+    <p id="pracDoneTest"></p>
+    <div class="actions" style="justify-content:center">
+      <button class="secondary" id="pracAgain">Practice again</button>
+      <button id="startTest">Start the test</button>
+    </div>
+  </div></div>
+</section>
+
+<!-- ============ COUNTDOWN ============ -->
+<section id="countdown" class="screen" style="touch-action:none">
+  <div class="bigmsg"><div class="box">
+    <div id="cdNum" style="font-size:min(14vh,14vw);font-weight:600;color:#999;font-variant-numeric:tabular-nums;line-height:1"></div>
+    <p id="cdMsg" style="margin:22px 0 4px;font-size:1.15rem;color:#333">Go as quickly and accurately as you can.</p>
+    <p id="cdSub" class="note"></p>
+  </div></div>
+</section>
+
+<!-- ============ ROTATE GATE ============ -->
+<section id="rotate" class="screen">
+  <div class="bigmsg"><div class="box">
+    <div class="phone" id="rotPhone"></div>
+    <h1 id="rotTitle">Please turn your phone sideways</h1>
+    <p id="rotText">Hold it horizontally (landscape) with both hands. The task will begin automatically.</p>
+    <p class="note" id="rotHint">If the screen doesn't rotate, turn off Rotation Lock in Control Center.</p>
+  </div></div>
+</section>
+
+<!-- ============ TASK ============ -->
+<section id="task" class="screen">
+  <div id="hud"></div>
+  <button id="exitBtn">End session</button>
+  <div id="arena"></div>
+  <div id="cue"><div class="cueIn"></div></div>
+  <div id="rotOverlay"><div><h1 id="rotOvTitle">Please turn your phone back sideways</h1><p id="rotOvText">The task will continue when the phone is horizontal.</p></div></div>
+</section>
+
+<!-- ============ DONE ============ -->
+<section id="done" class="screen">
+<div class="panel center">
+  <h1>Session complete</h1>
+  <p class="sub">Thank you! Hand the device back to the experimenter.</p>
+  <div style="overflow-x:auto"><table class="sum" id="sumTable"></table></div>
+  <p class="note" id="sumNote" style="max-width:640px;margin:4px auto 0"></p>
+  <div class="actions" style="justify-content:center">
+    <button id="exportBtn">Download CSV</button>
+    <button id="shareBtn" style="display:none">Share / Save CSV…</button>
+    <button id="uploadBtn" style="display:none">Upload this session</button>
+    <button class="secondary" id="copyBtn">Copy CSV to clipboard</button>
+    <button class="secondary" id="showBtn">Show CSV text</button>
+    <button class="secondary" id="newBtn">New session</button>
+  </div>
+  <p class="note" id="uploadMsg" style="font-weight:600"></p>
+  <p class="note" id="exportMsg"></p>
+  <textarea id="csvText" style="display:none" readonly></textarea>
+  <div class="actions" style="justify-content:center">
+    <button class="secondary" id="clearBtn" style="border-color:#b00020;color:#b00020">Clear all stored data</button>
+  </div>
+</div>
+</section>
+
+<script>
+(() => {
+'use strict';
+// Battery mode: launched by the battery page with ?battery=1&pid=...&cond=Original|Controlled
+const BATTERY = new URLSearchParams(location.search).get('battery') === '1';
+
+/* ---------------- utilities ---------------- */
+const $ = id => document.getElementById(id);
+const now = () => performance.now();
+const r3 = v => (v == null || v === '' || Number.isNaN(v)) ? '' : Math.round(v * 1000) / 1000;
+const STORE_KEY = 'dssTestingCueCalib_rows_v1';
+const NSYM = 9;
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); }
+function radio(name) { const el = document.querySelector(`input[name="${name}"]:checked`); return el ? el.value : null; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const symSvg = k => `<svg viewBox="0 0 100 100"><use href="#s${k}"/></svg>`;
+
+/* ---------------- refresh diagnostic (never used for RT) ---------------- */
+const frameIntervals = []; let lastFrameTs = null;
+(function frameMonitor(ts) {
+  if (ts !== undefined && lastFrameTs != null) { frameIntervals.push(ts - lastFrameTs); if (frameIntervals.length > 120) frameIntervals.shift(); }
+  if (ts !== undefined) lastFrameTs = ts;
+  requestAnimationFrame(frameMonitor);
+})();
+function medianFrame() { if (!frameIntervals.length) return null; const a = frameIntervals.slice().sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; }
+
+/* ---------------- environment ---------------- */
+function guessDevice() {
+  const ua = navigator.userAgent, touch = navigator.maxTouchPoints > 0, minSide = Math.min(screen.width, screen.height);
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && touch)) return 'Tablet';
+  if (/Mobi|iPhone|Android.*Mobile/.test(ua)) return 'Smartphone';
+  if (/Android/.test(ua) || (touch && minSide >= 600 && !/Windows|Mac/.test(ua))) return 'Tablet';
+  if (touch && minSide < 600) return 'Smartphone';
+  return 'Computer';
+}
+function browserInfo() {
+  const ua = navigator.userAgent; let b = 'Other';
+  if (/Edg\//.test(ua)) b = 'Edge ' + (ua.match(/Edg\/([\d.]+)/) || [])[1];
+  else if (/CriOS\//.test(ua)) b = 'Chrome-iOS ' + (ua.match(/CriOS\/([\d.]+)/) || [])[1];
+  else if (/FxiOS\//.test(ua)) b = 'Firefox-iOS ' + (ua.match(/FxiOS\/([\d.]+)/) || [])[1];
+  else if (/Firefox\//.test(ua)) b = 'Firefox ' + (ua.match(/Firefox\/([\d.]+)/) || [])[1];
+  else if (/Chrome\//.test(ua)) b = 'Chrome ' + (ua.match(/Chrome\/([\d.]+)/) || [])[1];
+  else if (/Safari\//.test(ua)) b = 'Safari ' + ((ua.match(/Version\/([\d.]+)/) || [])[1] || '');
+  return { browser: b, user_agent: ua, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '',
+    screen_w: screen.width, screen_h: screen.height, dpr: window.devicePixelRatio, max_touch_points: navigator.maxTouchPoints || 0,
+    cross_origin_isolated: !!window.crossOriginIsolated };
+}
+
+/* ---------------- layout (unit U = column pitch of the BrainCheck reference screen) ---------------- */
+const L = { tSize: 0.89, tY: 0.05, digY: 2.354, digFont: 0.81, symY: 3.364, btnCY: 5.651, btnW: 0.892, btnH: 1.138, btnFont: 0.77, btnRadius: 0.13 };
+// All geometry in U units. Rows keep the reference centre positions (digits 2.354, symbols 3.364, buttons 5.451);
+// sizes are multiplied by the size settings; columns are spaced col_spacing x U apart. tY moved up from 0.445 to 0.25.
+function geom(S) {
+  const k = S.col_spacing || 1, tS = L.tSize * (S.target_scale || 1), digF = L.digFont * (S.dig_scale || 1), symS = S.sym_size;
+  const bs = S.btn_scale || 1, bw = L.btnW * bs, bh = L.btnH * bs, bTop = L.btnCY - bh / 2;
+  const yTop = L.tY - tS / 2, yBot = L.btnCY + bh / 2, halfW = (NSYM - 1) / 2 * k + Math.max(bw, symS) / 2;
+  return { k, tS, tY: L.tY, digF, symS, bw, bh, bTop, bR: L.btnRadius * bs, bF: L.btnFont * bs, yTop, yBot, halfW };
+}
+function computeLayout(S) {
+  const W = window.innerWidth, H = window.innerHeight, g = geom(S);
+  const U = S.scale_frac * Math.min(W / (2 * g.halfW), H / (g.yBot - g.yTop)), P = g.k * U;
+  const top = (H - (g.yBot - g.yTop) * U) / 2 - g.yTop * U, cx = W / 2;
+  const colX = i => cx + (i - (NSYM - 1) / 2) * P;
+  return { W, H, U, P, top, cx, colX, g, symSize: g.symS * U, digFont: g.digF * U, btnFont: g.bF * U, btnRadius: g.bR * U,
+    target: { x: cx, y: top + g.tY * U, s: g.tS * U }, digY: top + L.digY * U, symY: top + L.symY * U,
+    btn: i => ({ x: colX(i) - g.bw * U / 2, y: top + g.bTop * U, w: g.bw * U, h: g.bh * U }) };
+}
+
+/* ---------------- settings UI ---------------- */
+const guess = guessDevice();
+$('deviceGuess').textContent = `Auto-detected guess: ${guess} (please confirm)`;
+const guessEl = document.querySelector(`input[name="device"][value="${guess}"]`); if (guessEl) guessEl.checked = true;
+// landscape prompt on by default for smartphones and tablets
+const needsLand = d => d === 'Smartphone' || d === 'Tablet';
+$('landOpt').checked = needsLand(guess);
+// default display area: 82% on smartphones, 60% on tablets and computers (reset whenever the device category changes)
+const scaleDefault = d => d === 'Smartphone' ? 82 : 60;
+$('scalePct').value = scaleDefault(guess);
+document.querySelectorAll('input[name="device"]').forEach(r => r.addEventListener('change', () => {
+  $('landOpt').checked = needsLand(radio('device')); $('scalePct').value = scaleDefault(radio('device')); syncSettingsUI();
+}));
+
+function syncSettingsUI() {
+  const lay = computeLayout(readSettings());
+  $('digScaleVal').textContent = `${(+$('digScale').value).toFixed(2)} \u00d7 reference  (\u2248 ${Math.round(lay.digFont)} px font)`;
+  $('btnScaleVal').textContent = `${(+$('btnScale').value).toFixed(2)} \u00d7 reference  (\u2248 ${Math.round(lay.btn(0).w)} \u00d7 ${Math.round(lay.btn(0).h)} px)`;
+  $('tgtScaleVal').textContent = `${(+$('tgtScale').value).toFixed(2)} \u00d7 reference  (\u2248 ${Math.round(lay.target.s)} px)`;
+  $('colSpaceVal').textContent = `${(+$('colSpace').value).toFixed(2)} \u00d7 reference  (column pitch \u2248 ${Math.round(lay.P)} px, gap between buttons \u2248 ${Math.round(lay.P - lay.btn(0).w)} px)`;
+  $('scalePctVal').textContent = `${$('scalePct').value}%  (P \u2248 ${Math.round(lay.P)} px on this screen now)`;
+  $('symSizeVal').textContent = `${(+$('symSize').value).toFixed(2)} \u00d7 U  (\u2248 ${Math.round(lay.symSize)} px)`;
+  $('cueWinVal').textContent = `${(+$('cueWin').value).toFixed(1)} \u00d7 P  (\u2248 ${Math.round(+$('cueWin').value * lay.P)} px)`;
+  $('cueOpacVal').textContent = `${Math.round(+$('cueOpac').value * 100)}% black outside`;
+  $('cueFeatherVal').textContent = `fade width = ${(+$('cueFeather').value).toFixed(2)} \u00d7 P`;
+  $('cueJitterVal').textContent = (+$('cueJitter').value).toFixed(2);
+  $('cueRingVal').textContent = `${(+$('cueRing').value).toFixed(2)} \u00d7 P solid + 2 \u00d7 ${(+$('cueFeather').value).toFixed(2)} \u00d7 P fade`;
+  $('cueRing').disabled = radio('cueStyle') !== 'ring';
+  const ctrl = radio('cond') === 'Controlled';
+  $('cueSettings').style.opacity = ctrl ? 1 : .45;
+  $('cueSettings').querySelectorAll('input').forEach(i => i.disabled = !ctrl);
+}
+document.querySelectorAll('#setup input').forEach(i => i.addEventListener('input', syncSettingsUI));
+
+function readSettings() {
+  return {
+    session_id: $('pid').value.trim(), device_category: radio('device'), condition: radio('cond'),
+    scale_frac: +$('scalePct').value / 100, sym_size: +$('symSize').value, col_spacing: +$('colSpace').value, dig_scale: +$('digScale').value, btn_scale: +$('btnScale').value, target_scale: +$('tgtScale').value,
+    cue_duration_ms: +radio('cuedur'), cue_window_p: +$('cueWin').value, cue_vertical: radio('cueVert'), cue_style: radio('cueStyle'), cue_ring_p: +$('cueRing').value,
+    cue_dim_alpha: +$('cueOpac').value, cue_feather_p: +$('cueFeather').value, cue_jitter: +$('cueJitter').value,
+    cue_onset_delay_ms: Math.max(0, +$('cueDelay').value || 0),
+    n_practice: Math.max(1, Math.min(30, Math.round(+$('nPractice').value || 5))),
+    test_secs: Math.max(10, Math.min(600, +$('testSecs').value || 60)),
+    err_mode: radio('errMode'), shuffle_key: $('shuffleKey').checked,
+    iti_ms: Math.max(0, +$('itiMs').value || 0),
+    countdown_s: Math.max(0, Math.min(10, Math.round(+$('cdSecs').value || 0))),
+    show_hud: $('hudOpt').checked, require_landscape: $('landOpt').checked, ready_delay_ms: Math.max(0, +$('readyDelay').value || 0)
+  };
+}
+
+/* ---------------- data store / CSV ---------------- */
+let rows = [];
+try { rows = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch (e) { rows = []; }
+function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(rows)); } catch (e) {} }
+function updateStoredInfo() { $('storedInfo').textContent = rows.length ? `${rows.length} rows stored` : ''; }
+updateStoredInfo();
+
+const COLUMNS = [
+  'session_id','session_start_iso','task','device_category','browser','platform','user_agent','screen_w','screen_h','viewport_w','viewport_h','dpr',
+  'max_touch_points','cross_origin_isolated','pointer_type',
+  'condition','cue_type','cue_duration_ms_nominal','cue_window_p','cue_window_px','cue_vertical','cue_style','cue_ring_p','cue_dim_alpha','cue_feather_p','cue_jitter','cue_onset_delay_ms',
+  'scale_frac','col_spacing','dig_scale','btn_scale','target_scale','pitch_px','sym_size_p','err_mode','shuffle_key','iti_ms','countdown_s','test_secs',
+  'phase','practice_round','trial_number','attempt_in_trial','key_digits','key_symbols','target_symbol','target_position','correct_digit',
+  'response_digit','response_type','correct','first_attempt_correct',
+  'tap_x','tap_y','trial_onset_raf_ts','trial_onset_now','phase_start_ts','trial_onset_elapsed_ms',
+  'response_event_ts','response_handler_now','response_ts_source','rt_ms','rt_minus_cue_ms','rt_from_prev_response_ms',
+  'cue_shown','cue_window_center_x','cue_offset_from_target_px','cue_scheduled_ts','cue_onset_raf_ts','cue_onset_now','cue_offset_raf_ts','cue_offset_now',
+  'cue_duration_measured_ms','cue_duration_measured_now_ms','cue_frames_visible','cue_end_reason',
+  'median_frame_interval_ms','visibility_hidden_during_phase','orientation_required','orientation_lost_during_phase','wallclock_iso'
+];
+function csvEscape(v) { if (v == null) return ''; const s = String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function buildCSV() { const lines = [COLUMNS.join(',')]; for (const r of rows) lines.push(COLUMNS.map(c => csvEscape(r[c])).join(',')); return lines.join('\r\n'); }
+function csvFilename() {
+  const sid = (state.settings && state.settings.session_id) || (rows[rows.length - 1] || {}).session_id || 'session';
+  const d = new Date(), pad = n => String(n).padStart(2, '0');
+  return `dsst_${sid.replace(/[^\w-]+/g, '_')}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
+}
+function exportCSV(msgEl) {
+  if (!rows.length) { if (msgEl) msgEl.textContent = 'No data to export.'; return; }
+  try {
+    const url = URL.createObjectURL(new Blob(['\ufeff' + buildCSV()], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = csvFilename(); a.style.display = 'none';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+    if (msgEl) msgEl.textContent = `Download started (${rows.length} rows). If nothing downloaded, use "Share", "Copy CSV" or "Show CSV text".`;
+  } catch (e) { if (msgEl) msgEl.textContent = 'Download blocked: ' + e.message + ' \u2014 use Copy or Show CSV.'; }
+}
+
+/* ---------------- upload to Google Drive / email (Apps Script web app) ---------------- */
+const UP_KEY = 'dssTesting_upload_v1';
+try { const u = JSON.parse(localStorage.getItem(UP_KEY) || '{}'); if (u.url) $('upUrl').value = u.url; if (u.key) $('upKey').value = u.key; if (u.auto === false) $('upAuto').checked = false; } catch (e) {}
+function upCfg() { return { url: $('upUrl').value.trim(), key: $('upKey').value.trim(), auto: $('upAuto').checked }; }
+['upUrl', 'upKey', 'upAuto'].forEach(id => $(id).addEventListener('change', () => { try { localStorage.setItem(UP_KEY, JSON.stringify(upCfg())); } catch (e) {} }));
+function csvOf(list) { const lines = [COLUMNS.join(',')]; for (const r of list) lines.push(COLUMNS.map(c => csvEscape(r[c])).join(',')); return lines.join('\r\n'); }
+// POST as text/plain (a "simple" request: no CORS preflight); the script replies with JSON.
+async function uploadCSV(list, opts = {}) {
+  const c = upCfg();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(c.url)) throw new Error('Upload URL should be the Apps Script web-app URL (https://script.google.com/macros/s/…/exec).');
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const body = JSON.stringify({ key: c.key, test: !!opts.test, filename: opts.filename || csvFilename(), session_id: opts.sessionId || '', rows: list.length, csv: csvOf(list) });
+    const r = await fetch(c.url, { method: 'POST', body, signal: ctl.signal, redirect: 'follow' });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!j) throw new Error(`unexpected reply (HTTP ${r.status}). Check that the web app is deployed with access "Anyone".`);
+    if (!j.ok) throw new Error(j.error || 'rejected by the script');
+    return j;
+  } catch (e) { throw e.name === 'AbortError' ? new Error('timed out (no reply in 30 s)') : e; }
+  finally { clearTimeout(to); }
+}
+function sessionRows() {
+  const sid = state.settings ? state.settings.session_id : '';
+  return rows.filter(r => r.session_id === sid && r.session_start_iso === state.sessionStartIso);
+}
+async function uploadSession(auto) {
+  const msg = $('uploadMsg'), list = sessionRows();
+  if (!list.length) { msg.textContent = auto ? '' : 'Nothing to upload for this session.'; return; }
+  msg.style.color = ''; msg.textContent = `Uploading ${list.length} rows\u2026`; $('uploadBtn').disabled = true;
+  try {
+    const j = await uploadCSV(list, { sessionId: state.settings.session_id });
+    const where = [j.saved ? 'saved to Google Drive' : '', j.emailed ? 'emailed' : ''].filter(Boolean).join(' and ') || 'received';
+    msg.style.color = '#2e7d32'; msg.textContent = `\u2713 Uploaded: ${j.file || ''} (${list.length} rows) ${where}.`;
+  } catch (e) {
+    msg.style.color = '#b00020'; msg.textContent = `Upload failed: ${e.message} The data are still stored on this device \u2014 use "Upload this session" to retry, or Download / Share.`;
+  } finally { $('uploadBtn').disabled = false; }
+}
+$('uploadBtn').addEventListener('click', () => uploadSession(false));
+$('upTest').addEventListener('click', async () => {
+  const m = $('upTestMsg'); m.style.color = ''; m.textContent = 'Testing\u2026';
+  try { const j = await uploadCSV([], { test: true, filename: 'connection_test.csv' });
+    m.style.color = '#2e7d32'; m.textContent = `\u2713 Connected. Drive folder: ${j.drive || 'not set'}; email to: ${j.email || 'not set'}.`;
+  } catch (e) { m.style.color = '#b00020'; m.textContent = 'Failed: ' + e.message; }
+});
+
+/* ---------------- state ---------------- */
+const state = { settings: null, envRow: null, sessionStartIso: null, phase: null, practiceRound: 0, running: false, ph: null, trial: null };
+
+/* ---------------- task DOM ---------------- */
+const arenaEl = $('arena'), cueEl = $('cue'), hudEl = $('hud');
+let els = null;
+function buildTaskDOM() {
+  arenaEl.innerHTML = '';
+  const tgt = document.createElement('div'); tgt.className = 'tsym'; arenaEl.appendChild(tgt);
+  const digs = [], syms = [], btns = [];
+  for (let i = 0; i < NSYM; i++) {
+    const d = document.createElement('div'); d.className = 'kdig'; arenaEl.appendChild(d); digs.push(d);
+    const s = document.createElement('div'); s.className = 'ksym'; arenaEl.appendChild(s); syms.push(s);
+    const b = document.createElement('div'); b.className = 'dbtn'; b.textContent = i + 1; arenaEl.appendChild(b); btns.push(b);
+  }
+  els = { tgt, digs, syms, btns };
+}
+function placeTaskDOM() {
+  const S = state.settings, lay = state.lay = computeLayout(S), P = lay.P, U = lay.U;
+  Object.assign(els.tgt.style, { width: lay.target.s + 'px', height: lay.target.s + 'px', left: (lay.target.x - lay.target.s / 2) + 'px', top: (lay.target.y - lay.target.s / 2) + 'px' });
+  for (let i = 0; i < NSYM; i++) {
+    const x = lay.colX(i), fs = lay.digFont;
+    Object.assign(els.digs[i].style, { width: P + 'px', left: (x - P / 2) + 'px', top: (lay.digY - fs * 0.5) + 'px', fontSize: fs + 'px', height: fs + 'px' });
+    Object.assign(els.syms[i].style, { width: lay.symSize + 'px', height: lay.symSize + 'px', left: (x - lay.symSize / 2) + 'px', top: (lay.symY - lay.symSize / 2) + 'px' });
+    const b = lay.btn(i);
+    Object.assign(els.btns[i].style, { width: b.w + 'px', height: b.h + 'px', left: b.x + 'px', top: b.y + 'px', fontSize: lay.btnFont + 'px', borderRadius: lay.btnRadius + 'px' });
+  }
+  if (state.trial && state.trial.cue && state.trial.cue.status === 'on') positionCue(state.trial.cue);
+}
+function renderTrial(t) {
+  els.tgt.innerHTML = symSvg(t.target);
+  for (let i = 0; i < NSYM; i++) { els.digs[i].textContent = t.digits[i]; els.syms[i].innerHTML = symSvg(t.symbols[i]); }
+}
+function updateHUD() {
+  const S = state.settings, ph = state.ph; if (!ph) return;
+  if (ph.phase === 'practice') hudEl.textContent = `Practice \u00b7 ${Math.min(ph.trialsDone + 1, S.n_practice)}/${S.n_practice}`;
+  else { const left = Math.max(0, S.test_secs * 1000 - (now() - ph.startTs)); const s = Math.ceil(left / 1000); hudEl.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+}
+
+/* ---------------- rectangular cue ---------------- */
+// Mask gradient along one axis: opaque (=dimmed) outside [a0, a1], transparent inside, smoothstep ramp of width F outside each edge.
+function maskGrad(dir, a0, a1, F) {
+  const st = ['rgba(0,0,0,1) 0px'];
+  for (let k = 8; k >= 0; k--) { const u = k / 8, e = u * u * (3 - 2 * u); st.push(`rgba(0,0,0,${e.toFixed(4)}) ${(a0 - F * u).toFixed(1)}px`); }
+  for (let k = 0; k <= 8; k++) { const u = k / 8, e = u * u * (3 - 2 * u); st.push(`rgba(0,0,0,${e.toFixed(4)}) ${(a1 + F * u).toFixed(1)}px`); }
+  st.push('rgba(0,0,0,1) 100%');
+  return `linear-gradient(${dir}, ${st.join(', ')})`;
+}
+// Opaque inside [a0, a1], smoothstep fade to transparent over F outside each edge.
+function maskGradIn(dir, a0, a1, F) {
+  const st = ['rgba(0,0,0,0) 0px'];
+  for (let k = 8; k >= 0; k--) { const u = k / 8, e = 1 - u * u * (3 - 2 * u); st.push(`rgba(0,0,0,${e.toFixed(4)}) ${(a0 - F * u).toFixed(1)}px`); }
+  for (let k = 0; k <= 8; k++) { const u = k / 8, e = 1 - u * u * (3 - 2 * u); st.push(`rgba(0,0,0,${e.toFixed(4)}) ${(a1 + F * u).toFixed(1)}px`); }
+  st.push('rgba(0,0,0,0) 100%');
+  return `linear-gradient(${dir}, ${st.join(', ')})`;
+}
+// Draw the cue on an overlay (outer element + .cueIn child; nested masks multiply).
+//  'full': child dims everything outside the window [x0,x1]x[y0,y1] (soft edges F).
+//  'ring': same, but the outer element only lets through a band of solid width T (+ fade F) around the window,
+//          so the screen stays white inside the window and beyond the ring.
+function applyCue(outer, S, x0, x1, y0, y1, P) {
+  const F = S.cue_feather_p * P, inner = outer.firstElementChild;
+  inner.style.background = `rgba(0,0,0,${S.cue_dim_alpha})`;
+  const m = `${maskGrad('to right', x0, x1, F)}, ${maskGrad('to bottom', y0, y1, F)}`;
+  inner.style.webkitMaskImage = m; inner.style.maskImage = m; inner.style.webkitMaskComposite = 'source-over'; inner.style.maskComposite = 'add';
+  if (S.cue_style === 'ring') {
+    const T = S.cue_ring_p * P, e = F + T;
+    const o = `${maskGradIn('to right', x0 - e, x1 + e, F)}, ${maskGradIn('to bottom', y0 - e, y1 + e, F)}`;
+    outer.style.webkitMaskImage = o; outer.style.maskImage = o; outer.style.webkitMaskComposite = 'source-in'; outer.style.maskComposite = 'intersect';
+  } else { outer.style.webkitMaskImage = 'none'; outer.style.maskImage = 'none'; }
+}
+function newCue(t, refTs) {
+  const S = state.settings, P = state.lay.P;
+  const winW = S.cue_window_p * P, symW = S.sym_size * state.lay.U;
+  const maxOff = Math.max(0, (winW - symW) / 2) * S.cue_jitter;
+  const off = (Math.random() * 2 - 1) * maxOff;
+  return { pos: t.targetPos, offP: off / P, winW_p: S.cue_window_p, refTs, scheduledTs: refTs + S.cue_onset_delay_ms,
+           status: 'pending', onsetRaf: null, onsetNow: null, offsetRaf: null, offsetNow: null, endReason: null, frames: 0 };
+}
+function positionCue(c) {
+  // Full-screen overlay; the two mask layers (horizontal + vertical) are added, so only the rectangle inside both is clear.
+  const S = state.settings, lay = state.lay, P = lay.P, F = S.cue_feather_p * P;
+  const cx = lay.colX(c.pos) + c.offP * P, winW = c.winW_p * P;
+  const U = lay.U;
+  const y0 = S.cue_vertical === 'digits' ? lay.digY - lay.digFont * 0.5 - 0.1 * U : lay.symY - lay.symSize / 2 - 0.15 * U;
+  const y1 = lay.symY + lay.symSize / 2 + 0.15 * U;
+  c.cx = cx; c.offPx = c.offP * P; c.winPx = winW; c.y0 = y0; c.y1 = y1;
+  applyCue(cueEl, S, cx - winW / 2, cx + winW / 2, y0, y1, P);
+}
+function cueLoop(c, ts) {
+  const t = state.trial; if (!state.running || !t || t.cue !== c) return;
+  const S = state.settings;
+  if (c.status === 'pending') {
+    if (now() >= c.scheduledTs) { cueEl.style.visibility = 'visible'; c.onsetRaf = ts; c.onsetNow = now(); c.status = 'on'; c.frames = 1; }
+    requestAnimationFrame(ts2 => cueLoop(c, ts2));
+  } else if (c.status === 'on') {
+    const tn = now();
+    if (ts - c.onsetRaf >= S.cue_duration_ms - 3 && tn - c.onsetNow >= S.cue_duration_ms - 3) {
+      cueEl.style.visibility = 'hidden'; c.offsetRaf = ts; c.offsetNow = tn; c.status = 'done'; c.endReason = 'completed';
+    } else { c.frames++; requestAnimationFrame(ts2 => cueLoop(c, ts2)); }
+  }
+}
+function abortCue(c, reason) {
+  if (!c || c.status === 'done') return;
+  if (c.status === 'on') { cueEl.style.visibility = 'hidden'; c.offsetNow = now(); c.offsetRaf = null; }
+  c.status = 'done'; c.endReason = c.onsetRaf == null ? reason.replace('offset', 'onset') : reason;
+}
+
+/* ---------------- trials ---------------- */
+function makeTrial(prev) {
+  const S = state.settings;
+  let symbols, digits;
+  if (S.shuffle_key || !prev) { symbols = shuffle([...Array(NSYM).keys()]); digits = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]); }
+  else { symbols = prev.symbols; digits = prev.digits; }
+  let target; do { target = Math.floor(Math.random() * NSYM); } while (prev && target === prev.target);
+  const targetPos = symbols.indexOf(target);
+  return { symbols, digits, target, targetPos, correctDigit: digits[targetPos], attempts: 0, firstCorrect: null, rows: [], onsetRaf: null, onsetNow: null, prevRespTs: null, cue: null };
+}
+function presentNext() {
+  // optional blank gap, then draw the next stimulus inside a rAF callback (its timestamp = stimulus onset)
+  const S = state.settings, ph = state.ph, prev = state.trial;
+  const t = makeTrial(prev); t.number = ph.trialsDone + 1;
+  state.trial = t; state.accepting = false;
+  const gapUntil = now() + (prev ? S.iti_ms : 0);
+  if (prev && S.iti_ms > 0) arenaEl.style.visibility = 'hidden';
+  function draw(ts) {
+    if (!state.running || state.trial !== t) return;
+    if (now() < gapUntil) { requestAnimationFrame(draw); return; }
+    renderTrial(t); arenaEl.style.visibility = 'visible';
+    t.onsetRaf = ts; t.onsetNow = now(); state.accepting = true; updateHUD();
+    if (S.condition === 'Controlled') { t.cue = newCue(t, t.onsetNow); positionCue(t.cue); requestAnimationFrame(ts2 => cueLoop(t.cue, ts2)); }
+  }
+  requestAnimationFrame(draw);
+}
+function startPhase(phase) {
+  const S = state.settings;
+  if (phase === 'practice') state.practiceRound++;
+  buildTaskDOM(); placeTaskDOM();
+  arenaEl.style.visibility = 'hidden'; cueEl.style.visibility = 'hidden';
+  $('task').classList.toggle('clean', !S.show_hud); $('rotOverlay').style.display = 'none';
+  { const dn = S.device_category === 'Tablet' ? 'tablet' : 'phone'; $('rotOvTitle').textContent = `Please turn your ${dn} back sideways`; $('rotOvText').textContent = `The task will continue when the ${dn} is horizontal.`; }
+  state.ph = { phase, round: phase === 'practice' ? state.practiceRound : '', trialsDone: 0, startTs: null, hidden: false, orientationLost: false, rows: [] };
+  state.trial = null; hudEl.textContent = '';
+  show('task');
+  requestAnimationFrame(() => requestAnimationFrame(ts => {
+    state.ph.startTs = ts; state.running = true;
+    presentNext();
+    if (phase === 'test') requestAnimationFrame(testClock);
+  }));
+}
+function testClock(ts) {
+  if (!state.running || !state.ph || state.ph.phase !== 'test') return;
+  const S = state.settings;
+  if (ts - state.ph.startTs >= S.test_secs * 1000) { endPhase('time_expired'); return; }
+  updateHUD(); requestAnimationFrame(testClock);
+}
+
+function hitButton(x, y) {
+  const lay = state.lay, pad = 0.04 * lay.P;
+  for (let i = 0; i < NSYM; i++) { const b = lay.btn(i); if (x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad) return i + 1; }
+  return null;
+}
+function onPointerDown(e) {
+  if (!state.running || !state.ph || !state.trial) return;
+  if (e.target === $('exitBtn')) return;
+  if ($('rotOverlay').style.display === 'flex') return;
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault();
+  if (!state.accepting) return;                          // during blank gap
+  const handlerNow = now();
+  let evTs = e.timeStamp, src = 'event.timeStamp';
+  if (!(evTs > 0) || Math.abs(handlerNow - evTs) > 5000) { evTs = handlerNow; src = 'performance.now (fallback)'; }
+  const S = state.settings, ph = state.ph, t = state.trial;
+  if (ph.phase === 'test' && evTs - ph.startTs >= S.test_secs * 1000) { endPhase('time_expired'); return; }
+  const digit = hitButton(e.clientX, e.clientY);
+  const type = digit == null ? 'off_target' : (digit === t.correctDigit ? 'correct' : 'wrong');
+  const row = {
+    ...state.envRow, pointer_type: e.pointerType, viewport_w: window.innerWidth, viewport_h: window.innerHeight, pitch_px: r3(state.lay.P),
+    cue_window_px: S.condition === 'Controlled' ? r3(S.cue_window_p * state.lay.P) : '',
+    phase: ph.phase, practice_round: ph.round, trial_number: t.number, attempt_in_trial: digit == null ? '' : t.attempts + 1,
+    key_digits: t.digits.join(' '), key_symbols: t.symbols.map(k => 'S' + (k + 1)).join(' '), target_symbol: 'S' + (t.target + 1),
+    target_position: t.targetPos + 1, correct_digit: t.correctDigit, response_digit: digit == null ? '' : digit,
+    response_type: type, correct: type === 'correct' ? 1 : 0,
+    tap_x: r3(e.clientX), tap_y: r3(e.clientY),
+    trial_onset_raf_ts: r3(t.onsetRaf), trial_onset_now: r3(t.onsetNow), phase_start_ts: r3(ph.startTs), trial_onset_elapsed_ms: r3(t.onsetRaf - ph.startTs),
+    response_event_ts: r3(evTs), response_handler_now: r3(handlerNow), response_ts_source: src,
+    rt_ms: r3(evTs - t.onsetRaf), rt_from_prev_response_ms: t.prevRespTs != null ? r3(evTs - t.prevRespTs) : '',
+    median_frame_interval_ms: r3(medianFrame()), wallclock_iso: new Date().toISOString(), _t: t
+  };
+  rows.push(row); ph.rows.push(row); t.rows.push(row);
+  if (digit == null) return;                             // off-target tap: logged, trial continues
+  t.attempts++; t.prevRespTs = evTs;
+  if (t.firstCorrect == null) t.firstCorrect = type === 'correct';
+  const btn = els.btns[digit - 1];
+  if (type === 'correct' || S.err_mode === 'advance') {
+    abortCue(t.cue, 'response_before_offset');
+    if (type === 'wrong') { btn.classList.add('wrong'); setTimeout(() => btn.classList.remove('wrong'), 200); }
+    else { btn.classList.add('press'); setTimeout(() => btn.classList.remove('press'), 120); }
+    ph.trialsDone++;
+    if (ph.phase === 'practice' && ph.trialsDone >= S.n_practice) { endPhase('practice_complete'); return; }
+    presentNext();
+  } else {
+    btn.classList.add('wrong'); setTimeout(() => btn.classList.remove('wrong'), 250);
+  }
+}
+
+function finalizeRows(ph) {
+  for (const row of ph.rows) {
+    const t = row._t, c = t.cue;
+    row.first_attempt_correct = t.firstCorrect == null ? '' : (t.firstCorrect ? 1 : 0);
+    if (c) Object.assign(row, {
+      cue_shown: c.onsetRaf != null ? 1 : 0, cue_window_center_x: r3(c.cx), cue_offset_from_target_px: r3(c.offPx),
+      cue_scheduled_ts: r3(c.scheduledTs), cue_onset_raf_ts: r3(c.onsetRaf), cue_onset_now: r3(c.onsetNow),
+      cue_offset_raf_ts: r3(c.offsetRaf), cue_offset_now: r3(c.offsetNow),
+      cue_duration_measured_ms: c.onsetRaf != null ? r3(c.offsetRaf != null ? c.offsetRaf - c.onsetRaf : c.offsetNow - c.onsetNow) : '',
+      cue_duration_measured_now_ms: c.onsetNow != null && c.offsetNow != null ? r3(c.offsetNow - c.onsetNow) : '',
+      cue_frames_visible: c.frames || '', cue_end_reason: c.endReason || ''
+    }); else row.cue_shown = 0;
+    if (row.response_type === 'correct' || row.response_type === 'wrong') {
+      const cd = row.cue_shown === 1 && row.cue_duration_measured_ms !== '' ? +row.cue_duration_measured_ms : 0;
+      row.rt_minus_cue_ms = r3(+row.rt_ms - cd);
+    } else row.rt_minus_cue_ms = '';
+    row.visibility_hidden_during_phase = ph.hidden ? 1 : 0;
+    row.orientation_required = state.settings.require_landscape ? 1 : 0;
+    row.orientation_lost_during_phase = ph.orientationLost ? 1 : 0;
+    delete row._t;
+  }
+  persist(); updateStoredInfo();
+}
+
+function endPhase(reason) {
+  const ph = state.ph, t = state.trial;
+  if (!state.running) return;
+  state.running = false; state.accepting = false;
+  if (t) abortCue(t.cue, 'phase_end');
+  cueEl.style.visibility = 'hidden';
+  if (reason === 'time_expired' && t && t.onsetRaf != null && !(t.rows.some(r => r.response_type === 'correct') || (state.settings.err_mode === 'advance' && t.attempts > 0))) {
+    const row = { ...state.envRow, viewport_w: window.innerWidth, viewport_h: window.innerHeight, pitch_px: r3(state.lay.P),
+      phase: ph.phase, practice_round: ph.round, trial_number: t.number, key_digits: t.digits.join(' '), key_symbols: t.symbols.map(k => 'S' + (k + 1)).join(' '),
+      target_symbol: 'S' + (t.target + 1), target_position: t.targetPos + 1, correct_digit: t.correctDigit, response_type: 'time_expired', correct: '',
+      trial_onset_raf_ts: r3(t.onsetRaf), trial_onset_now: r3(t.onsetNow), phase_start_ts: r3(ph.startTs), trial_onset_elapsed_ms: r3(t.onsetRaf - ph.startTs),
+      median_frame_interval_ms: r3(medianFrame()), wallclock_iso: new Date().toISOString(), _t: t };
+    rows.push(row); ph.rows.push(row);
+  }
+  finalizeRows(ph);
+  arenaEl.style.visibility = 'hidden';
+  if (reason === 'practice_complete') {
+    const st = phaseStats(ph.rows);
+    $('pracDoneText').textContent = `You answered ${st.correctTrials} of ${st.trials} correctly.`;
+    $('pracDoneTest').textContent = `In the test you will have ${state.settings.test_secs} seconds to answer as many as you can. You can practise again or start the test now.`;
+    setTimeout(() => show('pracDone'), 300);
+  } else if (reason === 'time_expired') {
+    setTimeout(endSession, 300);
+  } else endSession();
+}
+
+/* ---------------- stats / summary ---------------- */
+function phaseStats(prs) {
+  const trials = new Map();
+  for (const r of prs) if (r.response_type === 'correct' || r.response_type === 'wrong') {
+    if (!trials.has(r.trial_number)) trials.set(r.trial_number, r);        // first attempt of each trial
+  }
+  const firsts = [...trials.values()];
+  const ok = firsts.filter(r => r.response_type === 'correct');
+  return { trials: firsts.length, correctTrials: ok.length, errors: prs.filter(r => r.response_type === 'wrong').length,
+           rts: ok.map(r => +r.rt_ms), adj: ok.map(r => +r.rt_minus_cue_ms) };
+}
+function renderSummary() {
+  const sid = state.settings ? state.settings.session_id : '';
+  const mine = rows.filter(r => r.session_id === sid && r.session_start_iso === state.sessionStartIso);
+  const groups = new Map();
+  for (const r of mine) { const k = r.phase === 'practice' ? `practice ${r.practice_round}` : 'test'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  const median = a => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const sd = a => { if (a.length < 2) return NaN; const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
+  const fmt = v => Number.isFinite(v) ? Math.round(v) : '\u2013';
+  let h = '<tr><th>Phase</th><th>Trials</th><th>Correct</th><th>Errors</th><th>Accuracy</th><th>Median RT</th><th>Median RT \u2212 cue</th><th>Min\u2013Max RT</th><th>SD RT</th></tr>';
+  for (const [k, prs] of groups) {
+    const st = phaseStats(prs);
+    const acc = st.trials ? Math.round(100 * st.correctTrials / st.trials) + '%' : '\u2013';
+    const range = st.rts.length ? `${fmt(Math.min(...st.rts))}\u2013${fmt(Math.max(...st.rts))}` : '\u2013';
+    h += `<tr><td>${k}</td><td>${st.trials}</td><td>${st.correctTrials}</td><td>${st.errors}</td><td>${acc}</td><td>${fmt(median(st.rts))}</td><td>${fmt(median(st.adj))}</td><td>${range}</td><td>${fmt(sd(st.rts))}</td></tr>`;
+  }
+  $('sumTable').innerHTML = mine.length ? h : '';
+  $('sumNote').textContent = mine.length ? 'Trials = completed trials. Correct = answered correctly on the first attempt. RT columns in ms, from stimulus onset, for first-attempt-correct trials only. RT \u2212 cue subtracts the measured on-screen cue duration. SD = sample SD.' : '';
+  $('exportMsg').textContent = `${rows.length} total rows stored in this browser (all sessions).`;
+}
+function endSession() {
+  if (state.running) { state.running = false; if (state.ph) { if (state.trial) abortCue(state.trial.cue, 'session_ended'); finalizeRows(state.ph); } }
+  gateToken++; state.ph = null; state.trial = null; cueEl.style.visibility = 'hidden'; $('rotOverlay').style.display = 'none';
+  renderSummary(); show('done');
+  if (BATTERY) { batteryDone(); return; }
+  const c = upCfg(); $('uploadBtn').style.display = c.url ? '' : 'none'; $('uploadMsg').textContent = '';
+  if (c.url && c.auto) uploadSession(true);
+}
+
+/* ---------------- landscape gate + countdown ---------------- */
+function isLandscape() { return window.innerWidth > window.innerHeight; }
+let gateToken = 0;
+function gateThenStart(phase) { gateThen(() => runCountdown(phase), 'The task will begin automatically.'); }
+// If landscape is required and the device is upright, show the rotate prompt; once it has been steadily
+// landscape for ready_delay_ms, run next(). Already landscape: run next() immediately.
+function gateThen(next, contText) {
+  const S = state.settings;
+  if (!S.require_landscape || isLandscape()) { next(); return; }
+  try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+  const my = ++gateToken; let stableSince = null, lastW = 0, lastH = 0;
+  const dn = S.device_category === 'Tablet' ? 'tablet' : 'phone';
+  $('rotPhone').style.width = dn === 'tablet' ? '84px' : ''; $('rotPhone').style.height = dn === 'tablet' ? '116px' : '';
+  const reset = () => { $('rotTitle').textContent = `Please turn your ${dn} sideways`; $('rotText').textContent = 'Hold it horizontally (landscape) with both hands. ' + contText; $('rotPhone').style.display = ''; $('rotHint').style.display = ''; };
+  reset(); show('rotate');
+  (function tick() {
+    if (my !== gateToken) return;
+    const W = window.innerWidth, H = window.innerHeight;
+    if (W > H) {
+      if (stableSince == null || W !== lastW || H !== lastH) { stableSince = now(); lastW = W; lastH = H; }
+      $('rotPhone').style.display = 'none'; $('rotHint').style.display = 'none';
+      $('rotTitle').textContent = 'Get ready\u2026'; $('rotText').textContent = `Hold the ${dn} steady.`;
+      if (now() - stableSince >= S.ready_delay_ms) { next(); return; }
+    } else if (stableSince != null) { stableSince = null; reset(); }
+    requestAnimationFrame(tick);
+  })();
+}
+function runCountdown(phase) {
+  const S = state.settings;
+  if (!S.countdown_s) { startPhase(phase); return; }
+  const my = ++gateToken, t0 = now(), total = S.countdown_s * 1000;
+  $('cdNum').textContent = S.countdown_s;
+  $('cdSub').textContent = phase === 'practice' ? `Practice \u00b7 ${S.n_practice} trials` : `Test \u00b7 ${S.test_secs} seconds \u2014 answer as many as you can`;
+  show('countdown');
+  (function tick() {
+    if (my !== gateToken) return;
+    if (S.require_landscape && !isLandscape()) { gateThenStart(phase); return; }
+    const left = total - (now() - t0);
+    if (left <= 0) { $('cdNum').textContent = ''; startPhase(phase); return; }
+    $('cdNum').textContent = Math.ceil(left / 1000);
+    requestAnimationFrame(tick);
+  })();
+}
+
+/* ---------------- events ---------------- */
+$('task').addEventListener('pointerdown', onPointerDown, { passive: false });
+['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu'].forEach(ev =>
+  $('task').addEventListener(ev, e => { if (e.target !== $('exitBtn')) e.preventDefault(); }, { passive: false }));
+document.addEventListener('visibilitychange', () => { if (document.hidden && state.running && state.ph) state.ph.hidden = true; });
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  if (!state.ph) { syncSettingsUI(); return; }
+  if (state.settings.require_landscape) {
+    const lost = !isLandscape();
+    $('rotOverlay').style.display = lost ? 'flex' : 'none';
+    if (lost && state.running) state.ph.orientationLost = true;
+  }
+  clearTimeout(resizeTimer); resizeTimer = setTimeout(placeTaskDOM, 50);
+});
+
+$('toInstr').addEventListener('click', () => {
+  const S = readSettings();
+  if (!S.session_id) { $('setupErr').textContent = 'Please enter a participant / session ID.'; return; }
+  if (!S.device_category) { $('setupErr').textContent = 'Please choose a device category.'; return; }
+  $('setupErr').textContent = ''; state.settings = S;
+  gateThen(() => showInstr(1), 'The instructions will appear automatically.');
+});
+// restart the CSS animation each time an instruction screen is shown
+let instrTimer = null;
+// Example figure drawn with the same geometry (and current size/spacing settings) as the real task. 1 svg unit = U/100.
+const EX = { digits: [6, 3, 7, 4, 1, 2, 9, 5, 8], syms: [2, 5, 0, 7, 4, 8, 3, 6, 1], pos: 2 };
+// practice-try example on screen 2 (match on the right, answer 5)
+const EX2 = { digits: [4, 8, 1, 9, 6, 3, 5, 2, 7], syms: [6, 1, 3, 8, 0, 7, 2, 5, 4], pos: 6 };
+// mode 1 = how-to-play (animated steps); 2 = spotlight demo (no steps); 3 = your-turn try (steps shown by script, tappable)
+// pointing hand (Material Icons "touch_app", Apache-2.0), 24x24, fingertip at (11.5, 5)
+const HAND = 'M10 7.5c0-.83.67-1.5 1.5-1.5S13 6.67 13 7.5v6h1.76c.19 0 .37.04.54.11l4.54 2.26c.53.22.91.76.91 1.38 0 .06-.01.13-.02.2l-.75 5.27c-.11.73-.69 1.28-1.44 1.28h-6.79c-.41 0-.79-.17-1.06-.44l-4.94-4.94.79-.8c.2-.2.48-.33.79-.33.09 0 .16.02.24.03l3.43.72V7.5z';
+let _mctx = null;
+function textW(arr, fs) {   // widest line in svg units (font-size fs == px at 1:1)
+  if (!_mctx) _mctx = document.createElement('canvas').getContext('2d');
+  _mctx.font = `${fs}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+  return Math.max(...arr.map(t => _mctx.measureText(t).width)) * 1.03;
+}
+function buildFig(S, mode, ex = EX) {
+  const g = geom(S), u = 100, k = g.k * u, X = i => (i - (NSYM - 1) / 2) * k;
+  const tS = g.tS * u, tY = g.tY * u, digF = g.digF * u, digY = L.digY * u, symS = g.symS * u, symY = L.symY * u;
+  const bw = g.bw * u, bh = g.bh * u, bTop = g.bTop * u, bR = g.bR * u, bF = g.bF * u;
+  const GR = '#8c8c8c', TX = '#9a9a9a', FS = 48, ans = ex.digits[ex.pos], bi = ans - 1, xm = X(ex.pos), xb = X(bi);
+  const sL = ex.pos <= (NSYM - 1) / 2 ? 1 : -1;   // 1: match on the left half -> step-1 text on the left
+  const r = tS * 0.6, halfW = g.halfW * u + 30, yA = Math.min(g.yTop * u, -110) - 16, yB = g.yBot * u + (mode === 3 ? 150 : 20);
+  const tx = (x, y, str, o = {}) => `<text x="${x}" y="${y}" font-size="${o.fs || FS}" fill="${o.fill || TX}"${o.anchor ? ` text-anchor="${o.anchor}"` : ''} dominant-baseline="central"${o.w ? ` font-weight="${o.w}"` : ''}>${str}</text>`;
+  const lines = (x, y0, arr, cls, fs = FS, anchor) => `<text class="${cls}" font-size="${fs}" fill="${TX}"${anchor ? ` text-anchor="${anchor}"` : ''}>` + arr.map((t, i) => `<tspan x="${x}" y="${y0 + i * fs * 1.12}" dominant-baseline="central">${t}</tspan>`).join('') + '</text>';
+  const badge = (x, y, n) => `<circle cx="${x}" cy="${y}" r="28" fill="${GR}"/>` + tx(x, y + 1, n, { fs: 34, fill: '#fff', anchor: 'middle', w: 700 });
+  const mk = 'iarr' + mode;
+  let o = `<svg class="instrFig" viewBox="${-halfW} ${yA} ${2 * halfW} ${yB - yA}" role="img" aria-label="Example: find the number above the symbol that matches the target, then tap that number (here ${ans}).">`;
+  o += `<defs><marker id="${mk}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="${GR}"/></marker></defs>`;
+  o += `<use href="#s${ex.syms[ex.pos]}" x="${-tS / 2}" y="${tY - tS / 2}" width="${tS}" height="${tS}" style="color:var(--sym)"/>`;
+  for (let i = 0; i < NSYM; i++) {
+    o += tx(X(i), digY, ex.digits[i], { fs: digF, fill: '#2c2c2c', anchor: 'middle' });
+    o += `<use href="#s${ex.syms[i]}" x="${X(i) - symS / 2}" y="${symY - symS / 2}" width="${symS}" height="${symS}" style="color:var(--sym)"/>`;
+    o += `<rect x="${X(i) - bw / 2}" y="${bTop}" width="${bw}" height="${bh}" rx="${bR}" fill="#fff" stroke="rgb(57,36,113)" stroke-width="2"/>`;
+    o += tx(X(i), bTop + bh / 2, i + 1, { fs: bF, fill: 'rgb(57,36,113)', anchor: 'middle' });
+  }
+  const boxW = Math.min(k * 0.94, Math.max(symS, digF * 0.72) + 34), boxT = digY - digF * 0.45 - 12, boxB = symY + symS / 2 + 12;
+  const c1 = mode === 1 ? 'ist s1' : 'ph ph-s1', c2 = mode === 1 ? 'ist s2' : 'ph ph-s2';
+  if (mode !== 2) {
+  // step 1: target + box around the matching symbol and its number; text on the same side as the match
+  o += `<g class="${c1}"><circle cx="0" cy="${tY}" r="${r}" fill="none" stroke="${GR}" stroke-width="7"/>`;
+  o += sL > 0 ? tx(r + 22, tY + 30, 'Target') : tx(-r - 22, tY + 30, 'Target', { anchor: 'end' });
+  o += `<rect x="${xm - boxW / 2}" y="${boxT}" width="${boxW}" height="${boxB - boxT}" rx="20" fill="rgba(0,0,0,.05)" stroke="${GR}" stroke-width="7"/>`;
+  o += `<path d="M${-sL * r * 0.72} ${tY + r * 0.7} C ${-sL * r * 1.1} ${tY + r + 60}, ${xm + sL * (boxW / 2 + 70)} ${boxT - 40}, ${xm + sL * (boxW / 2 + 10)} ${boxT + 16}" fill="none" stroke="${GR}" stroke-width="7" stroke-dasharray="16 11" marker-end="url(#${mk})"/>`;
+  // step-1 text hugs the dashed arrow: its inner edge sits ~130 units from the centre line, beside the arrow
+  const t1 = ['Find the number', 'above the symbol', 'that matches', 'the target'], w1 = textW(t1, FS), y1 = tY - 46;
+  const xs = sL > 0 ? -130 - w1 : 130 + 70;   // x where the text starts (left-aligned)
+  o += badge(sL > 0 ? xs - 42 : 130 + 28, y1, 1) + lines(xs, y1, t1, '') + '</g>';
+  // step 2: box -> answer button
+  const yl = bTop - 30, d = Math.sign(xb - xm);
+  const conn = d === 0 ? `M${xm} ${boxB} V ${bTop - 8}` : `M${xm} ${boxB} V ${yl - 16} Q ${xm} ${yl} ${xm + 16 * d} ${yl} H ${xb - 16 * d} Q ${xb} ${yl} ${xb} ${yl + 16} V ${bTop - 8}`;
+  o += `<g class="${c2}"><path d="${conn}" fill="none" stroke="${GR}" stroke-width="7" stroke-dasharray="16 11" marker-end="url(#${mk})"/>`;
+  const hiStroke = mode === 3 ? 'var(--accent)' : GR, hiCls = mode === 3 ? ' class="tryHi"' : '';
+  o += `<rect${hiCls} x="${xb - bw / 2}" y="${bTop}" width="${bw}" height="${bh}" rx="${bR}" fill="rgba(31,95,191,${mode === 3 ? .1 : 0})" stroke="${hiStroke}" stroke-width="7"/>` + tx(xb, bTop + bh / 2, ans, { fs: bF, fill: 'rgb(57,36,113)', anchor: 'middle' });
+  // step-2 label just above the dashed connector, on the side the connector runs to
+  const ly = yl - 32, lx = d >= 0 ? xm + boxW / 2 + 20 : xm - boxW / 2 - 20 - 600;
+  o += badge(lx + 26, ly, 2) + tx(lx + 64, ly + 1, 'Tap that same number here', { fs: 44 }) + '</g>';
+  }
+  if (mode === 3) {   // flickering hand pointing at the correct answer (shown with step 2)
+    const hs = 8.5, tipY = bTop + bh * 0.72;
+    o += `<g class="ph ph-s2" style="pointer-events:none"><g class="tryHand" transform="translate(${xb - 11.5 * hs} ${tipY - 5 * hs}) scale(${hs})"><path d="${HAND}" fill="#2b2b2b" stroke="#fff" stroke-width="0.7" stroke-linejoin="round"/></g></g>`;
+  }
+  if (mode === 3) o += `<rect id="tryFb" x="0" y="${bTop}" width="${bw}" height="${bh}" rx="${bR}" fill="none" stroke="#c62828" stroke-width="7" opacity="0"/>`;
+  if (mode === 2) {
+    const xl = -halfW + 14;
+    o += lines(xl, tY - 80, ['Watch for a brief', 'spotlight. It helps you', 'find the matching item.'], 'ph ph-a', 46);
+    o += lines(xl, tY, ['This is how it looks:'], 'ph ph-b', 52);
+  }
+  return o + '</svg>';
+}
+function showInstr(n) {
+  const box = $(n === 1 ? 'fig1' : 'fig2'); box.innerHTML = buildFig(state.settings, n);
+  state.demoPos = EX.pos; state.tryArmed = false; $('tryMsg').style.display = 'none';
+  // hide the buttons until both steps have been shown once (screen 1: ~4 s; screen 2: spotlight + both steps, ~10.8 s)
+  const acts = document.querySelector(n === 1 ? '#instr .actions' : '#instr2 .actions');
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  clearTimeout(instrTimer); acts.style.visibility = 'hidden'; acts.style.opacity = 0;
+  if (n === 1) instrTimer = setTimeout(() => { acts.style.transition = 'opacity .4s'; acts.style.visibility = 'visible'; acts.style.opacity = 1; }, reduce ? 0 : 4000);
+  $('instrStart').textContent = 'Start practice';
+  show(n === 1 ? 'instr' : 'instr2');
+  seqTok++;
+  if (n === 2) { placeDemoCue(EX.pos); runInstr2(); }
+}
+// Demo spotlight = exactly the real cue (full-screen overlay, same dimming, softness, width and height settings),
+// positioned over the example's matching symbol (column 3 of the figure, no jitter).
+function placeDemoCue(pos) {
+  if (pos == null) pos = state.demoPos == null ? EX.pos : state.demoPos;
+  const S = state.settings, svg = $('fig2').querySelector('svg'); if (!svg) return;
+  const vb = svg.viewBox.baseVal, r = svg.getBoundingClientRect(), sc = Math.min(r.width / vb.width, r.height / vb.height);
+  const ox = r.left + (r.width - vb.width * sc) / 2, oy = r.top + (r.height - vb.height * sc) / 2;
+  const X = x => ox + (x - vb.x) * sc, Y = y => oy + (y - vb.y) * sc, g = geom(S), u = 100;
+  const P = g.k * u * sc, cx = X((pos - (NSYM - 1) / 2) * g.k * u), winW = S.cue_window_p * P;
+  const y0 = S.cue_vertical === 'digits' ? Y(L.digY * u - g.digF * u * 0.5 - 0.1 * u) : Y(L.symY * u - g.symS * u / 2 - 0.15 * u);
+  const y1 = Y(L.symY * u + g.symS * u / 2 + 0.15 * u);
+  applyCue($('demoCue'), S, cx - winW / 2, cx + winW / 2, y0, y1, P);
+}
+window.addEventListener('resize', () => { if ($('instr2').classList.contains('active')) placeDemoCue(); });
+$('instrOk').addEventListener('click', () => {
+  if (state.settings.condition === 'Controlled') showInstr(2); else $('instrStart').click();
+});
+$('instrRepeat').addEventListener('click', () => showInstr(1));
+// Screen 2 sequence:
+//  A 0.5–5.5 s  spotlight on + "Watch for a brief spotlight..."     then everything off
+//  B 6.3 s      "This is how it looks:" ; 7.8 s real cue flash (actual cue duration setting)
+//  then a blank screen "Now it's your turn to try" (2.2 s), a new example with the real spotlight
+//  (cue onset delay + duration settings), step 1 and step 2 shown, correct answer highlighted;
+//  tapping the correct answer starts the practice session.
+let seqTok = 0;
+function runInstr2() {
+  const tok = ++seqTok, S = state.settings, d = $('demoCue');
+  const q = (ms, fn) => setTimeout(() => { if (tok === seqTok && $('instr2').classList.contains('active')) fn(); }, ms);
+  const set = (sel, on) => document.querySelectorAll('#instr2 ' + sel).forEach(e => e.classList.toggle('on', on));
+  set('.ph', false); d.style.transition = ''; d.classList.remove('on');
+  q(500, () => { set('.ph-a', true); d.style.transition = ''; d.classList.add('on'); });
+  q(5500, () => { set('.ph-a', false); d.classList.remove('on'); });
+  q(6300, () => set('.ph-b', true));
+  q(7800, () => { d.style.transition = 'none'; d.classList.add('on'); setTimeout(() => d.classList.remove('on'), S.cue_duration_ms); });
+  q(7800 + S.cue_duration_ms + 1000, () => { set('.ph-b', false); d.style.transition = ''; });
+  q(7800 + S.cue_duration_ms + 1500, () => { $('fig2').innerHTML = ''; $('tryMsg').style.display = ''; });
+  q(7800 + S.cue_duration_ms + 3700, () => startTry(tok));
+}
+function startTry(tok) {
+  const S = state.settings, d = $('demoCue');
+  const q = (ms, fn) => setTimeout(() => { if (tok === seqTok && $('instr2').classList.contains('active')) fn(); }, ms);
+  const set = (sel, on) => document.querySelectorAll('#instr2 ' + sel).forEach(e => e.classList.toggle('on', on));
+  $('tryMsg').style.display = 'none';
+  $('fig2').innerHTML = buildFig(S, 3, EX2); state.demoPos = EX2.pos; placeDemoCue(EX2.pos);
+  state.tryArmed = true; state.tryTok = tok;
+  d.style.transition = 'none'; d.classList.remove('on');
+  q(S.cue_onset_delay_ms, () => { d.classList.add('on'); setTimeout(() => d.classList.remove('on'), S.cue_duration_ms); });
+  const t1 = S.cue_onset_delay_ms + S.cue_duration_ms + 700;
+  q(t1, () => set('.ph-s1', true));
+  q(t1 + 1500, () => { set('.ph-s2', true); const a = document.querySelector('#instr2 .actions'); a.style.transition = 'opacity .4s'; a.style.visibility = 'visible'; a.style.opacity = 1; });
+}
+// taps on the practice-try example: correct answer -> start practice; wrong -> red outline + show both steps
+$('fig2').addEventListener('pointerdown', e => {
+  if (!state.tryArmed || state.tryTok !== seqTok) return;
+  const svg = $('fig2').querySelector('svg'); if (!svg) return;
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  const g = geom(state.settings), u = 100, k = g.k * u, bw = g.bw * u, bTop = g.bTop * u, bh = g.bh * u;
+  if (p.y < bTop - 10 || p.y > bTop + bh + 10) return;
+  const i = Math.round(p.x / k + (NSYM - 1) / 2);
+  if (i < 0 || i >= NSYM || Math.abs(p.x - (i - (NSYM - 1) / 2) * k) > bw / 2 + 10) return;
+  const ans = EX2.digits[EX2.pos];
+  document.querySelectorAll('#instr2 .ph-s1, #instr2 .ph-s2').forEach(el => el.classList.add('on'));
+  const a = document.querySelector('#instr2 .actions'); a.style.visibility = 'visible'; a.style.opacity = 1;
+  if (i + 1 === ans) {
+    state.tryArmed = false;
+    const hi = svg.querySelector('.tryHi'); if (hi) { hi.classList.remove('tryHi'); hi.setAttribute('fill', 'rgba(46,125,50,.25)'); hi.setAttribute('stroke', '#2e7d32'); }
+    setTimeout(() => { if (state.tryTok === seqTok && $('instr2').classList.contains('active')) beginPractice(); }, 350);
+  } else {
+    const fb = $('tryFb'); fb.setAttribute('x', (i - (NSYM - 1) / 2) * k - bw / 2); fb.setAttribute('opacity', 1);
+    clearTimeout(state.tryFbT); state.tryFbT = setTimeout(() => fb.setAttribute('opacity', 0), 500);
+  }
+});
+$('instrBack').addEventListener('click', () => show('setup'));
+$('instrStart').addEventListener('click', () => beginPractice());
+function beginPractice() {
+  seqTok++; state.tryArmed = false;
+  const S = state.settings;
+  state.sessionStartIso = new Date().toISOString(); state.practiceRound = 0;
+  const C = S.condition === 'Controlled';
+  state.envRow = {
+    session_id: S.session_id, session_start_iso: state.sessionStartIso, task: 'DSST', device_category: S.device_category, ...browserInfo(),
+    condition: S.condition, cue_type: C ? (S.cue_style === 'ring' ? 'rect_dimming_ring' : 'rect_peripheral_dimming_fullscreen') : '', cue_duration_ms_nominal: C ? S.cue_duration_ms : '',
+    cue_window_p: C ? S.cue_window_p : '', cue_vertical: C ? S.cue_vertical : '', cue_style: C ? S.cue_style : '', cue_ring_p: C && S.cue_style === 'ring' ? S.cue_ring_p : '', cue_dim_alpha: C ? S.cue_dim_alpha : '',
+    cue_feather_p: C ? S.cue_feather_p : '', cue_jitter: C ? S.cue_jitter : '', cue_onset_delay_ms: C ? S.cue_onset_delay_ms : '',
+    scale_frac: S.scale_frac, col_spacing: S.col_spacing, dig_scale: S.dig_scale, btn_scale: S.btn_scale, target_scale: S.target_scale, sym_size_p: S.sym_size, err_mode: S.err_mode, shuffle_key: S.shuffle_key ? 1 : 0, iti_ms: S.iti_ms,
+    countdown_s: S.countdown_s, test_secs: S.test_secs
+  };
+  gateThenStart('practice');
+}
+$('pracAgain').addEventListener('click', () => gateThenStart('practice'));
+$('startTest').addEventListener('click', () => gateThenStart('test'));
+$('exitBtn').addEventListener('click', () => endSession());
+$('exitBtn').addEventListener('pointerdown', e => e.stopPropagation());
+
+$('exportBtn').addEventListener('click', () => exportCSV($('exportMsg')));
+$('exportBtnSetup').addEventListener('click', () => exportCSV($('setupErr')));
+try { if (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] })) $('shareBtn').style.display = ''; } catch (e) {}
+$('shareBtn').addEventListener('click', async () => {
+  if (!rows.length) { $('exportMsg').textContent = 'No data to export.'; return; }
+  try { await navigator.share({ files: [new File(['\ufeff' + buildCSV()], csvFilename(), { type: 'text/csv' })], title: csvFilename() }); $('exportMsg').textContent = 'Shared.'; }
+  catch (e) { if (e.name !== 'AbortError') $('exportMsg').textContent = 'Share failed: ' + e.message + ' \u2014 use Copy CSV.'; }
+});
+$('copyBtn').addEventListener('click', async () => {
+  const csv = buildCSV();
+  try { await navigator.clipboard.writeText(csv); $('exportMsg').textContent = `Copied ${rows.length} rows to clipboard.`; }
+  catch (e) { $('csvText').style.display = ''; $('csvText').value = csv; $('csvText').select(); $('exportMsg').textContent = 'Clipboard blocked \u2014 CSV shown below; select all and copy.'; }
+});
+$('showBtn').addEventListener('click', () => { const ta = $('csvText'); ta.style.display = ta.style.display === 'none' ? '' : 'none'; ta.value = buildCSV(); });
+$('newBtn').addEventListener('click', () => { $('pid').value = ''; $('csvText').style.display = 'none'; updateStoredInfo(); show('setup'); });
+let clearArmed = false;
+$('clearBtn').addEventListener('click', () => {
+  if (!clearArmed) { clearArmed = true; $('clearBtn').textContent = 'Tap again to permanently clear'; setTimeout(() => { clearArmed = false; $('clearBtn').textContent = 'Clear all stored data'; }, 3000); return; }
+  rows = []; persist(); updateStoredInfo(); renderSummary(); $('csvText').value = '';
+  clearArmed = false; $('clearBtn').textContent = 'Clear all stored data';
+});
+
+syncSettingsUI();
+window.__dsst = { state, get rows() { return rows; }, buildCSV };
+
+/* ---------------- battery mode ---------------- */
+// The battery page runs this task in a full-screen frame: the settings screen is skipped (participant ID and
+// condition come from the URL, everything else uses the defaults), and at the end the rows of this session and the
+// summary table are handed back to the battery page, which builds and uploads the CSV.
+function batteryDone() {
+  const mine = rows.filter(r => r.session_start_iso === state.sessionStartIso);
+  try { parent.postMessage({ type: 'battery-done', columns: COLUMNS, rows: mine, summary: $('sumTable').outerHTML, note: $('sumNote').textContent }, location.origin); } catch (e) {}
+}
+if (BATTERY) {
+  const q = new URLSearchParams(location.search);
+  $('pid').value = q.get('pid') || 'unknown';
+  const c = document.querySelector(`input[name="cond"][value="${q.get('cond')}"]`); if (c) c.checked = true;
+  if ($('instrBack')) $('instrBack').style.display = 'none';
+  syncSettingsUI();
+  $('toInstr').click();
+}
+})();
+</script>
+</body>
+</html>

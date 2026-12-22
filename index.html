@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Assessment battery</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff">
+<style>
+  :root { --ink:#111; --muted:#666; --line:#ddd; --accent:#1f5fbf; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#fff; color:var(--ink);
+    font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body { overscroll-behavior:none; }
+  .screen { display:none; position:fixed; inset:0; overflow:auto; }
+  .screen.active { display:block; }
+  .center { min-height:100%; display:flex; align-items:center; justify-content:center; padding:calc(20px + env(safe-area-inset-top)) 20px 24px; }
+  .box { max-width:620px; width:100%; text-align:center; }
+  h1 { font-size:1.6rem; margin:0 0 6px; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  input[type=text] { font:inherit; font-size:1.15rem; padding:10px 12px; border:1px solid #bbb; border-radius:10px; width:100%; max-width:320px; text-align:center; }
+  button { font:inherit; padding:12px 26px; border-radius:10px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; touch-action:manipulation; }
+  button.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:20px; }
+  .note { font-size:.88rem; color:var(--muted); }
+  .err { color:#b00020; font-size:.9rem; min-height:1.3em; margin-top:6px; }
+  details { text-align:left; border:1px solid var(--line); border-radius:10px; padding:8px 14px; margin:28px auto 0; max-width:480px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:.9rem; }
+  details label { display:block; font-size:.85rem; color:#444; margin:10px 0 3px; }
+  details input[type=text] { font-size:.9rem; text-align:left; max-width:none; padding:7px 9px; }
+  /* assessment intro */
+  .aStep { color:#999; font-size:1rem; margin:0 0 8px; letter-spacing:.04em; }
+  .aName { font-size:clamp(2.2rem, 9vw, 4.2rem); font-weight:700; margin:0 0 10px; line-height:1.1; }
+  .aDesc { font-size:clamp(1.05rem, 3.2vw, 1.35rem); color:#444; margin:0 auto; max-width:540px; }
+  /* task frame */
+  #frame { position:fixed; inset:0; width:100%; height:100%; border:0; background:#fff; display:none; z-index:10; }
+  /* summary */
+  .panel { max-width:860px; margin:0 auto; padding:calc(24px + env(safe-area-inset-top)) 18px 48px; }
+  .panel h2 { font-size:1.2rem; margin:26px 0 4px; }
+  table.sum { border-collapse:collapse; margin:8px auto; font-variant-numeric:tabular-nums; }
+  table.sum td, table.sum th { border-bottom:1px solid #eee; padding:4px 10px; text-align:right; font-size:.9rem; }
+  table.sum th:first-child, table.sum td:first-child { text-align:left; }
+  .tblwrap { overflow-x:auto; }
+  .up { font-size:.88rem; font-weight:600; margin:4px 0 0; }
+  .up.ok { color:#2e7d32; } .up.bad { color:#b00020; }
+  @media (max-width:600px) { table.sum td, table.sum th { padding:3px 4px; font-size:.72rem; } }
+  @media (max-height:500px) { .aName { font-size:2.4rem; } h1 { font-size:1.3rem; } }
+</style>
+</head>
+<body>
+
+<!-- ============ REGISTRATION ============ -->
+<section id="reg" class="screen active">
+  <div class="center"><div class="box">
+    <h1>Welcome</h1>
+    <p class="sub">Please enter the participant ID to begin.</p>
+    <input id="pid" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Participant ID">
+    <div class="err" id="regErr"></div>
+    <div class="actions"><button id="regGo">Start</button></div>
+    <details id="expBox">
+      <summary>Experimenter settings (upload)</summary>
+      <label for="upUrl">Upload URL (Google Apps Script web app)</label>
+      <input id="upUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+      <label for="upKey">Upload key</label>
+      <input id="upKey" type="text" autocomplete="off" spellcheck="false">
+      <div class="actions" style="justify-content:flex-start;margin-top:10px"><button class="secondary" id="upTest" type="button" style="padding:7px 14px">Test connection</button></div>
+      <p class="note" id="upMsg"></p>
+      <p class="note">Shared with the DSS and Stroop pages on this device. Each assessment's CSV is uploaded (saved to Drive and/or emailed, as set in the script) as soon as that assessment ends. Build <span id="build"></span>.</p>
+    </details>
+  </div></div>
+</section>
+
+<!-- ============ ASSESSMENT INTRO ============ -->
+<section id="intro" class="screen">
+  <div class="center"><div class="box">
+    <p class="aStep" id="aStep"></p>
+    <p class="aName" id="aName"></p>
+    <p class="aDesc" id="aDesc"></p>
+    <div class="actions" style="margin-top:34px"><button id="aGo">Start</button></div>
+  </div></div>
+</section>
+
+<!-- ============ SUMMARY ============ -->
+<section id="summary" class="screen">
+  <div class="panel">
+    <h1 style="text-align:center">All done — thank you!</h1>
+    <p class="sub" style="text-align:center" id="sumSub"></p>
+    <div id="sumBody"></div>
+    <div class="actions">
+      <button class="secondary" id="retryAll" style="display:none">Retry failed uploads</button>
+      <button class="secondary" id="dlAll">Download CSV files</button>
+      <button id="newP">New participant</button>
+    </div>
+  </div>
+</section>
+
+<iframe id="frame" title="Assessment" allow="fullscreen"></iframe>
+
+<script>
+(() => {
+'use strict';
+/* ---------------- battery configuration (the only lines that differ between the two batteries) ---------------- */
+const COND = 'Original';          // 'Controlled' (cueing) or 'Original'
+const COND_TAG = 'original';         // used in file names: cueing | original
+const BUILD = '2026-12-22a';
+
+const TASKS = [
+  { key: 'TrailsA', name: 'Trails A', file: 'trails_a.html', desc: 'Tap the numbered circles in order: 1, 2, 3, and so on.' },
+  { key: 'TrailsB', name: 'Trails B', file: 'trails_b.html', desc: 'Tap the circles in order, switching between numbers and letters: 1, A, 2, B, and so on.' },
+  { key: 'Stroop', name: 'Stroop', file: 'stroop.html', desc: 'Tap the word that matches the word in the box, whatever its color.' },
+  { key: 'DSS', name: 'Digit Symbol Substitution', file: 'dss.html', desc: 'Use the key to find the number that goes with each symbol, and tap that number.' }
+];
+const $ = id => document.getElementById(id);
+const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+const frame = $('frame');
+const S = { pid: '', idx: 0, results: [], startedIso: null };
+$('build').textContent = BUILD + ' \u00b7 ' + COND_TAG;
+
+/* ---------------- upload (same Google Apps Script web app as the single-task pages) ---------------- */
+const UP_KEY = 'dssTesting_upload_v1';
+try { const u = JSON.parse(localStorage.getItem(UP_KEY) || '{}'); if (u.url) $('upUrl').value = u.url; if (u.key) $('upKey').value = u.key; } catch (e) {}
+function upCfg() { return { url: $('upUrl').value.trim(), key: $('upKey').value.trim() }; }
+['upUrl', 'upKey'].forEach(id => $(id).addEventListener('change', () => {
+  try { const old = JSON.parse(localStorage.getItem(UP_KEY) || '{}'); localStorage.setItem(UP_KEY, JSON.stringify({ ...old, ...upCfg() })); } catch (e) {}
+}));
+async function postCSV(filename, csv, nrows, test) {
+  const c = upCfg();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(c.url)) throw new Error('no upload URL set (Experimenter settings on the first screen).');
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const r = await fetch(c.url, { method: 'POST', signal: ctl.signal, body: JSON.stringify({ key: c.key, test: !!test, filename, session_id: S.pid, rows: nrows, csv }) });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!j) throw new Error(`unexpected reply (HTTP ${r.status}).`);
+    if (!j.ok) throw new Error(j.error || 'rejected by the script');
+    return j;
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('timed out.');
+    if (/Failed to fetch|NetworkError|Load failed/i.test(e.message)) throw new Error('could not reach the upload script.');
+    throw e;
+  } finally { clearTimeout(to); }
+}
+$('upTest').addEventListener('click', async () => {
+  const m = $('upMsg'); m.textContent = 'Testing\u2026'; m.style.color = '';
+  try { const j = await postCSV('connection_test.csv', 'session_id,session_start_iso,task,device_category\r\n', 0, true);
+    m.style.color = '#2e7d32'; m.textContent = `\u2713 Connected. Drive folder: ${j.drive || 'not set'}; email: ${j.email || 'not set'}.`; }
+  catch (e) { m.style.color = '#b00020'; m.textContent = 'Failed: ' + e.message; }
+});
+
+/* ---------------- CSV ---------------- */
+const LEAD = ['session_id', 'session_start_iso', 'task', 'device_category'];   // the upload script checks these first four
+function csvEscape(v) { if (v == null) return ''; const s = String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function buildCSV(res) {
+  const cols = [...LEAD, 'battery_condition', 'battery_order', ...res.columns.filter(c => !LEAD.includes(c))];
+  const lines = [cols.join(',')];
+  for (const r of res.rows) {
+    const row = { ...r, task: r.task || res.task.key, battery_condition: COND_TAG, battery_order: res.order };
+    lines.push(cols.map(c => csvEscape(row[c])).join(','));
+  }
+  return lines.join('\r\n');
+}
+function stamp(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+const safe = s => String(s).replace(/[^\w-]+/g, '_');
+
+/* ---------------- flow ---------------- */
+$('regGo').addEventListener('click', () => {
+  const pid = $('pid').value.trim();
+  if (!pid) { $('regErr').textContent = 'Please enter a participant ID.'; return; }
+  $('regErr').textContent = ''; S.pid = pid; S.idx = 0; S.results = []; S.startedIso = new Date().toISOString();
+  showIntro();
+});
+$('pid').addEventListener('keydown', e => { if (e.key === 'Enter') $('regGo').click(); });
+function showIntro() {
+  const t = TASKS[S.idx];
+  $('aStep').textContent = `Assessment ${S.idx + 1} of ${TASKS.length}`;
+  $('aName').textContent = t.name; $('aDesc').textContent = t.desc;
+  show('intro');
+}
+$('aGo').addEventListener('click', () => {
+  const t = TASKS[S.idx];
+  frame.src = `${t.file}?battery=1&pid=${encodeURIComponent(S.pid)}&cond=${COND}&v=${BUILD}`;
+  frame.style.display = 'block';
+});
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.type !== 'battery-done') return;
+  const t = TASKS[S.idx], d = e.data;
+  const res = { task: t, order: S.idx + 1, columns: d.columns || [], rows: d.rows || [], summary: d.summary || '', note: d.note || '',
+    filename: `${safe(S.pid)}_${COND_TAG}_${t.key}_${stamp(new Date())}.csv`, upload: 'pending', uploadMsg: '' };
+  res.csv = buildCSV(res);
+  S.results.push(res);
+  frame.style.display = 'none'; frame.src = 'about:blank';
+  upload(res);
+  S.idx++;
+  if (S.idx < TASKS.length) showIntro(); else showSummary();
+});
+async function upload(res) {
+  if (!res.rows.length) { res.upload = 'skipped'; res.uploadMsg = 'No data recorded.'; renderSummary(); return; }
+  res.upload = 'pending'; res.uploadMsg = 'Uploading\u2026'; renderSummary();
+  try {
+    const j = await postCSV(res.filename, res.csv, res.rows.length);
+    const where = [j.saved ? 'saved to Google Drive' : '', j.emailed ? 'emailed' : ''].filter(Boolean).join(' and ') || 'received';
+    res.upload = 'ok'; res.uploadMsg = `\u2713 ${res.filename} (${res.rows.length} rows) ${where}.`;
+  } catch (e) { res.upload = 'bad'; res.uploadMsg = `Upload failed for ${res.filename}: ${e.message}`; }
+  renderSummary();
+}
+function showSummary() {
+  $('sumSub').textContent = `Participant ${S.pid} \u00b7 ${COND_TAG === 'cueing' ? 'Cueing' : 'Original'} condition \u00b7 ${new Date().toLocaleString()}`;
+  renderSummary(); show('summary');
+}
+function renderSummary() {
+  if (!$('summary').classList.contains('active') && S.idx < TASKS.length) return;
+  $('sumBody').innerHTML = S.results.map(r => `<h2>${r.task.name}</h2>` +
+    (r.rows.length ? `<div class="tblwrap">${r.summary}</div><p class="note">${r.note.replace(/</g, '&lt;')}</p>` : '<p class="note">No data recorded.</p>') +
+    `<p class="up ${r.upload === 'ok' ? 'ok' : (r.upload === 'bad' ? 'bad' : '')}">${r.uploadMsg}</p>`).join('');
+  $('retryAll').style.display = S.results.some(r => r.upload === 'bad') ? '' : 'none';
+}
+$('retryAll').addEventListener('click', () => S.results.filter(r => r.upload === 'bad').forEach(upload));
+$('dlAll').addEventListener('click', () => {
+  S.results.filter(r => r.rows.length).forEach((r, i) => setTimeout(() => {
+    const url = URL.createObjectURL(new Blob(['\ufeff' + r.csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = r.filename; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+  }, i * 400));
+});
+$('newP').addEventListener('click', () => { $('pid').value = ''; S.results = []; S.idx = 0; show('reg'); });
+window.__battery = S;
+})();
+</script>
+</body>
+</html>
