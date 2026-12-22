@@ -55,11 +55,11 @@
 <section id="reg" class="screen active">
   <div class="center"><div class="box">
     <h1>Welcome</h1>
-    <p class="sub">Please enter the participant ID to begin.</p>
-    <input id="pid" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Participant ID">
+    <p class="sub">Please enter your initials to begin.</p>
+    <input id="pid" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Initials">
     <div class="err" id="regErr"></div>
     <div class="actions"><button id="regGo">Start</button></div>
-    <details id="expBox">
+    <details id="expBox" style="display:none">
       <summary>Experimenter settings (upload)</summary>
       <label for="upUrl">Upload URL (Google Apps Script web app)</label>
       <input id="upUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
@@ -104,7 +104,7 @@
 /* ---------------- battery configuration (the only lines that differ between the two batteries) ---------------- */
 const COND = 'Original';          // 'Controlled' (cueing) or 'Original'
 const COND_TAG = 'original';         // used in file names: cueing | original
-const BUILD = '2026-12-22a';
+const BUILD = '2026-12-22c';
 
 const TASKS = [
   { key: 'TrailsA', name: 'Trails A', file: 'trails_a.html', desc: 'Tap the numbered circles in order: 1, 2, 3, and so on.' },
@@ -166,7 +166,7 @@ const safe = s => String(s).replace(/[^\w-]+/g, '_');
 /* ---------------- flow ---------------- */
 $('regGo').addEventListener('click', () => {
   const pid = $('pid').value.trim();
-  if (!pid) { $('regErr').textContent = 'Please enter a participant ID.'; return; }
+  if (!pid) { $('regErr').textContent = 'Please enter your initials.'; return; }
   $('regErr').textContent = ''; S.pid = pid; S.idx = 0; S.results = []; S.startedIso = new Date().toISOString();
   showIntro();
 });
@@ -226,6 +226,7 @@ $('dlAll').addEventListener('click', () => {
 $('newP').addEventListener('click', () => { $('pid').value = ''; S.results = []; S.idx = 0; show('reg'); });
 window.__battery = S;
 })();
+if (/[?&]setup\b/.test(location.search)) $('expBox').style.display = '';   // upload settings only via ?setup
 </script>
 </body>
 </html>
