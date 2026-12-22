@@ -709,6 +709,7 @@ function runCountdown(spec) {
 }
 
 function startTrial(spec) {
+  wrongFb.hide();
   const S = state.settings;
   const A = computeArena();
   const L = generateLayout(spec.n_items, A);
@@ -809,7 +810,7 @@ function onPointerDown(e) {
   if (correct) {
     if (t.activeCue && t.activeCue.targetIdx === targetIdx) abortActiveCue('response_before_offset');
     circleEls[targetIdx].classList.add('done');
-    t.prevCorrectTs = evTs;
+    t.prevCorrectTs = evTs; wrongFb.hide();
     t.nextIdx++; t.errorsOnTarget = 0;
     updateHUD();
     if (t.nextIdx >= t.n_items) { finishTrial(); return; }
@@ -820,6 +821,7 @@ function onPointerDown(e) {
       const el = circleEls[hit];
       el.classList.add('wrong');
       setTimeout(() => el.classList.remove('wrong'), 250);
+      if (t.phase === 'practice' && t.nextIdx < t.n_items) wrongFb.show(el, `Incorrect. The next item is ${circleEls[t.nextIdx].textContent}.`, [circleEls[t.nextIdx]]);
     }
   }
 }
@@ -897,6 +899,7 @@ function nextInPlan() {
 }
 
 function endSession() {
+  wrongFb.hide();
   state.running = false; gateToken++; $('rotOverlay').style.display = 'none';
   if (state.trial && state.trial.pendingRows.length) { abortActiveCue('session_ended'); finalizeRows(state.trial); }
   state.trial = null;
@@ -1106,6 +1109,30 @@ window.__trails = { state, get rows() { return rows; }, buildCSV };
 // condition come from the URL, everything else uses the defaults), and at the end the rows of this session and the
 // summary table are handed back to the battery page, which builds and uploads the CSV.
 let TIMED_OUT = false;
+// Practice feedback for a wrong tap: red cross over the tapped item + a short message beside it.
+const wrongFb = (() => {
+  const x = document.createElement('div'), m = document.createElement('div');
+  x.textContent = '\u2715';
+  x.style.cssText = 'position:fixed;z-index:60;display:none;align-items:center;justify-content:center;pointer-events:none;color:#d00;font-weight:700;line-height:1;';
+  m.style.cssText = 'position:fixed;z-index:61;display:none;pointer-events:none;color:#c00;background:#fff;border:2px solid #e7a6a6;border-radius:10px;padding:7px 13px;font-weight:700;font-size:clamp(1rem, 2.4vw, 1.35rem);line-height:1.25;box-shadow:0 3px 12px rgba(0,0,0,.14);max-width:min(360px, 46vw);';
+  document.body.append(x, m);
+  return {
+    show(el, msg, avoid) {
+      const r = el.getBoundingClientRect(), sz = Math.max(40, Math.min(r.width, r.height) * 1.15);
+      Object.assign(x.style, { display: 'flex', width: sz + 'px', height: sz + 'px', fontSize: sz + 'px', left: (r.left + r.width / 2 - sz / 2) + 'px', top: (r.top + r.height / 2 - sz / 2) + 'px' });
+      m.textContent = msg; m.style.display = 'block';
+      const W = window.innerWidth, H = window.innerHeight, mw = m.offsetWidth, mh = m.offsetHeight, cx = r.left + r.width / 2, cy = r.top + r.height / 2, gx = Math.max(sz, r.width) / 2 + 8, gy = Math.max(sz, r.height) / 2 + 10;
+      const clampXY = ([lx, ly]) => [Math.max(8, Math.min(W - mw - 8, lx)), Math.max(8, Math.min(H - mh - 8, ly))];
+      const cand = [[cx + gx, cy - mh / 2], [cx - gx - mw, cy - mh / 2], [cx - mw / 2, cy + gy], [cx - mw / 2, cy - gy - mh]].map(clampXY);
+      const rects = (avoid || []).filter(a => a && a !== el).map(a => a.getBoundingClientRect());
+      const hits = ([lx, ly]) => rects.filter(a => lx < a.right + 6 && lx + mw > a.left - 6 && ly < a.bottom + 6 && ly + mh > a.top - 6).length + ((lx < cx + sz / 2 && lx + mw > cx - sz / 2 && ly < cy + sz / 2 && ly + mh > cy - sz / 2) ? 3 : 0);
+      let best = cand[0], bh = Infinity;
+      for (const c of cand) { const h = hits(c); if (h < bh) { bh = h; best = c; } if (!h) break; }
+      m.style.left = best[0] + 'px'; m.style.top = best[1] + 'px';
+    },
+    hide() { x.style.display = 'none'; m.style.display = 'none'; }
+  };
+})();
 function batteryDone() {
   const mine = rows.filter(r => r.session_start_iso === state.sessionStartIso);
   try { parent.postMessage({ type: 'battery-done', columns: COLUMNS, rows: mine, summary: $('sumTable').outerHTML, note: $('sumNote').textContent, timeout: TIMED_OUT }, location.origin); } catch (e) {}
