@@ -870,6 +870,7 @@ function runCountdown(phase) {
   if (!S.countdown_s) { startPhase(phase); return; }
   const my = ++gateToken, t0 = now(), total = S.countdown_s * 1000;
   $('cdNum').textContent = S.countdown_s;
+  $('cdMsg').textContent = phase === 'practice' ? 'Go as quickly and accurately as you can.' : `Respond to all ${S.n_trials * 3} trials until the end. Go as quickly and accurately as you can.`;
   $('cdSub').textContent = phase === 'practice' ? `Practice \u00b7 ${S.n_practice * 3} trials (${S.n_practice} of each type) \u2014 this is just practice` : `Real test \u00b7 ${S.n_trials * 3} trials (${S.n_trials} of each type)`;
   show('countdown');
   (function tick() {
@@ -1119,11 +1120,20 @@ window.__stroop = { state, get rows() { return rows; }, buildCSV, makeGrid };
 // The battery page runs this task in a full-screen frame: the settings screen is skipped (participant ID and
 // condition come from the URL, everything else uses the defaults), and at the end the rows of this session and the
 // summary table are handed back to the battery page, which builds and uploads the CSV.
+let TIMED_OUT = false;
 function batteryDone() {
   const mine = rows.filter(r => r.session_start_iso === state.sessionStartIso);
-  try { parent.postMessage({ type: 'battery-done', columns: COLUMNS, rows: mine, summary: $('sumTable').outerHTML, note: $('sumNote').textContent }, location.origin); } catch (e) {}
+  try { parent.postMessage({ type: 'battery-done', columns: COLUMNS, rows: mine, summary: $('sumTable').outerHTML, note: $('sumNote').textContent, timeout: TIMED_OUT }, location.origin); } catch (e) {}
 }
 if (BATTERY) {
+  // No response for 30 s while the task is running = timeout: the session ends and the battery moves to the next assessment.
+  const TIMEOUT_MS = 30000; let lastAct = performance.now();
+  document.addEventListener('pointerdown', () => { lastAct = performance.now(); }, true);
+  setInterval(() => {
+    const paused = !state.running || $('rotOverlay').style.display === 'flex' || document.hidden;
+    if (paused) { lastAct = performance.now(); return; }
+    if (!TIMED_OUT && performance.now() - lastAct > TIMEOUT_MS) { TIMED_OUT = true; endSession(); }
+  }, 250);
   const q = new URLSearchParams(location.search);
   $('pid').value = q.get('pid') || 'unknown';
   const c = document.querySelector(`input[name="cond"][value="${q.get('cond')}"]`); if (c) c.checked = true;

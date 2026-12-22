@@ -104,7 +104,7 @@
 /* ---------------- battery configuration (the only lines that differ between the two batteries) ---------------- */
 const COND = 'Original';          // 'Controlled' (cueing) or 'Original'
 const COND_TAG = 'original';         // used in file names: cueing | original
-const BUILD = '2026-12-22c';
+const BUILD = '2026-12-22f';
 
 const TASKS = [
   { key: 'TrailsA', name: 'Trails A', file: 'trails_a.html', desc: 'Tap the numbered circles in order: 1, 2, 3, and so on.' },
@@ -152,10 +152,10 @@ $('upTest').addEventListener('click', async () => {
 const LEAD = ['session_id', 'session_start_iso', 'task', 'device_category'];   // the upload script checks these first four
 function csvEscape(v) { if (v == null) return ''; const s = String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function buildCSV(res) {
-  const cols = [...LEAD, 'battery_condition', 'battery_order', ...res.columns.filter(c => !LEAD.includes(c))];
+  const cols = [...LEAD, 'battery_condition', 'battery_order', 'battery_status', ...res.columns.filter(c => !LEAD.includes(c))];
   const lines = [cols.join(',')];
   for (const r of res.rows) {
-    const row = { ...r, task: r.task || res.task.key, battery_condition: COND_TAG, battery_order: res.order };
+    const row = { ...r, task: r.task || res.task.key, battery_condition: COND_TAG, battery_order: res.order, battery_status: res.timeout ? 'timeout' : 'completed' };
     lines.push(cols.map(c => csvEscape(row[c])).join(','));
   }
   return lines.join('\r\n');
@@ -185,7 +185,7 @@ $('aGo').addEventListener('click', () => {
 window.addEventListener('message', e => {
   if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.type !== 'battery-done') return;
   const t = TASKS[S.idx], d = e.data;
-  const res = { task: t, order: S.idx + 1, columns: d.columns || [], rows: d.rows || [], summary: d.summary || '', note: d.note || '',
+  const res = { task: t, order: S.idx + 1, columns: d.columns || [], rows: d.rows || [], summary: d.summary || '', note: d.note || '', timeout: !!d.timeout,
     filename: `${safe(S.pid)}_${COND_TAG}_${t.key}_${stamp(new Date())}.csv`, upload: 'pending', uploadMsg: '' };
   res.csv = buildCSV(res);
   S.results.push(res);
@@ -210,7 +210,7 @@ function showSummary() {
 }
 function renderSummary() {
   if (!$('summary').classList.contains('active') && S.idx < TASKS.length) return;
-  $('sumBody').innerHTML = S.results.map(r => `<h2>${r.task.name}</h2>` +
+  $('sumBody').innerHTML = S.results.map(r => `<h2>${r.task.name}</h2>` + (r.timeout ? '<p class="up bad">Timed out: no response for 30 seconds, so the battery moved on to the next assessment.</p>' : '') +
     (r.rows.length ? `<div class="tblwrap">${r.summary}</div><p class="note">${r.note.replace(/</g, '&lt;')}</p>` : '<p class="note">No data recorded.</p>') +
     `<p class="up ${r.upload === 'ok' ? 'ok' : (r.upload === 'bad' ? 'bad' : '')}">${r.uploadMsg}</p>`).join('');
   $('retryAll').style.display = S.results.some(r => r.upload === 'bad') ? '' : 'none';
@@ -226,7 +226,7 @@ $('dlAll').addEventListener('click', () => {
 $('newP').addEventListener('click', () => { $('pid').value = ''; S.results = []; S.idx = 0; show('reg'); });
 window.__battery = S;
 })();
-if (/[?&]setup\b/.test(location.search)) $('expBox').style.display = '';   // upload settings only via ?setup
+if (/[?&]setup\b/.test(location.search)) document.getElementById('expBox').style.display = '';   // upload settings only via ?setup
 </script>
 </body>
 </html>

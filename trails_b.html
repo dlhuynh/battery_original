@@ -243,7 +243,7 @@
 
 <!-- ============ COUNTDOWN ============ -->
 <section id="countdown" class="screen" style="touch-action:none">
-  <div class="bigmsg"><div id="cdNum" style="font-size:min(28vh,28vw);font-weight:600;color:#999;font-variant-numeric:tabular-nums;line-height:1"></div></div>
+  <div class="bigmsg"><div class="box"><div id="cdNum" style="font-size:min(22vh,22vw);font-weight:600;color:#999;font-variant-numeric:tabular-nums;line-height:1"></div><p id="cdMsg" style="margin:22px 0 6px;font-size:clamp(1.2rem, 3vw, 1.7rem);font-weight:700;color:#555"></p><p id="cdSub" style="margin:0;font-size:clamp(1rem, 2.4vw, 1.3rem);color:#888"></p></div></div>
 </section>
 
 <!-- ============ ROTATE GATE ============ -->
@@ -694,6 +694,9 @@ function runCountdown(spec) {
   if (!S.countdown_s) { startTrial(spec); return; }
   const my = ++gateToken, t0 = now(), total = S.countdown_s * 1000;
   $('cdNum').textContent = S.countdown_s;
+  const isTest = spec.phase === 'test';
+  $('cdMsg').textContent = isTest ? 'Tap all the items in order until you finish the last one.' : '';
+  $('cdSub').textContent = isTest ? 'Go as quickly and accurately as you can.' : '';
   show('countdown');
   function tick() {
     if (my !== gateToken) return;
@@ -1103,11 +1106,20 @@ window.__trails = { state, get rows() { return rows; }, buildCSV };
 // The battery page runs this task in a full-screen frame: the settings screen is skipped (participant ID and
 // condition come from the URL, everything else uses the defaults), and at the end the rows of this session and the
 // summary table are handed back to the battery page, which builds and uploads the CSV.
+let TIMED_OUT = false;
 function batteryDone() {
   const mine = rows.filter(r => r.session_start_iso === state.sessionStartIso);
-  try { parent.postMessage({ type: 'battery-done', columns: COLUMNS, rows: mine, summary: $('sumTable').outerHTML, note: $('sumNote').textContent }, location.origin); } catch (e) {}
+  try { parent.postMessage({ type: 'battery-done', columns: COLUMNS, rows: mine, summary: $('sumTable').outerHTML, note: $('sumNote').textContent, timeout: TIMED_OUT }, location.origin); } catch (e) {}
 }
 if (BATTERY) {
+  // No response for 30 s while the task is running = timeout: the session ends and the battery moves to the next assessment.
+  const TIMEOUT_MS = 30000; let lastAct = performance.now();
+  document.addEventListener('pointerdown', () => { lastAct = performance.now(); }, true);
+  setInterval(() => {
+    const paused = !state.running || $('rotOverlay').style.display === 'flex' || document.hidden;
+    if (paused) { lastAct = performance.now(); return; }
+    if (!TIMED_OUT && performance.now() - lastAct > TIMEOUT_MS) { TIMED_OUT = true; endSession(); }
+  }, 250);
   const q = new URLSearchParams(location.search);
   $('pid').value = q.get('pid') || 'unknown';
   const c = document.querySelector(`input[name="cond"][value="${q.get('cond')}"]`); if (c) c.checked = true;
