@@ -979,12 +979,14 @@ function buildFig(S, mode, ex) {
     const ta = ['Watch for a brief', 'spotlight. It helps', 'you find the', 'matching item.'], fs3 = 34, wa = textW(ta, fs3);
     const xl = side <= 0 ? -halfW + 12 : halfW - 12 - wa;
     o += lines(xl, -70, ta, 'ph ph-a', fs3);
-    o += lines(side <= 0 ? -halfW + 12 : halfW - 12 - textW(['This is how', 'it looks:'], 40), -30, ['This is how', 'it looks:'], 'ph ph-b', 40);
+    o += lines(side <= 0 ? -halfW + 12 : halfW - 12 - textW(['Watch an', 'example:'], 40), -30, ['Watch an', 'example:'], 'ph ph-b', 40);
+    o += `<rect class="ph demoTap" x="${xa - hw}" y="${ya - hh}" width="${2 * hw}" height="${2 * hh}" rx="14" fill="rgba(31,95,191,.12)" stroke="var(--accent)" stroke-width="5"/>`;
   }
   return o + '</svg>';
 }
 let instrTimer = null;
 function showInstr(n) {
+  try { demoCur.hide(); } catch (e) {}
   const box = $(n === 1 ? 'fig1' : 'fig2'); box.innerHTML = buildFig(state.settings, n, EX);
   state.demoEx = EX; state.tryArmed = false; $('tryMsg').style.display = 'none';
   const acts = document.querySelector(n === 1 ? '#instr .actions' : '#instr2 .actions');
@@ -1023,6 +1025,25 @@ $('instrRepeat').addEventListener('click', () => showInstr(1));
 $('instrBack').addEventListener('click', () => show('setup'));
 // Screen 2: spotlight explanation, one real flash, "Now it's your turn to try", then a new example with the real
 // spotlight followed by step 1 and step 2 (answer highlighted, flickering hand). Tapping the correct word starts part 1.
+// Demo cursor for the spotlight example: moves to the correct item and taps it after the spotlight flash.
+const demoCur = (() => {
+  const c = document.createElement('div');
+  c.innerHTML = '<svg viewBox="0 0 24 24" width="40" height="40"><path d="M3 2 L3 19 L7.6 14.8 L10.8 22 L14 20.5 L10.9 13.5 L17 13.5 Z" fill="#333" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  const TR = 'left .7s ease-in-out, top .7s ease-in-out, transform .12s';
+  c.style.cssText = `position:fixed;left:0;top:0;z-index:7;display:none;pointer-events:none;transform-origin:12% 8%;transition:${TR};`;
+  document.body.appendChild(c);
+  const svg = () => $('fig2').querySelector('svg');
+  return {
+    start() { const g = svg(); if (!g) return; const r = g.getBoundingClientRect();
+      c.style.transition = 'none'; c.style.left = (r.left + r.width / 2) + 'px'; c.style.top = Math.min(window.innerHeight - 48, r.bottom + 6) + 'px';
+      c.style.display = ''; void c.offsetWidth; c.style.transition = TR; },
+    moveTo(x, y) { const g = svg(); if (!g) return; const p = g.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(g.getScreenCTM());
+      c.style.left = (q.x - 5) + 'px'; c.style.top = (q.y - 3) + 'px'; },
+    press() { c.style.transform = 'scale(.8)'; setTimeout(() => { c.style.transform = ''; }, 140); },
+    hide() { c.style.display = 'none'; }
+  };
+})();
+function demoTapXY() { const f = figGeom(state.settings), a = EX.ans; return [f.X(a), f.Y(a)]; }
 let seqTok = 0;
 function runInstr2() {
   const tok = ++seqTok, S = state.settings, d = $('demoCue');
@@ -1032,12 +1053,17 @@ function runInstr2() {
   q(500, () => { set('.ph-a', true); d.style.transition = ''; d.classList.add('on'); });
   q(5500, () => { set('.ph-a', false); d.classList.remove('on'); });
   q(6300, () => set('.ph-b', true));
+  q(7000, () => demoCur.start());
   q(7800, () => { d.style.transition = 'none'; d.classList.add('on'); setTimeout(() => d.classList.remove('on'), S.cue_duration_ms); });
-  q(7800 + S.cue_duration_ms + 1000, () => { set('.ph-b', false); d.style.transition = ''; });
-  q(7800 + S.cue_duration_ms + 1500, () => { $('fig2').innerHTML = ''; $('tryMsg').style.display = ''; });
-  q(7800 + S.cue_duration_ms + 3700, () => startTry(tok));
+  const tT = 7800 + S.cue_duration_ms + 150, E = tT + 850 + 1400;   // cursor moves to the correct item, taps it
+  q(tT, () => demoCur.moveTo(...demoTapXY()));
+  q(tT + 850, () => { demoCur.press(); set('.demoTap', true); });
+  q(E, () => { set('.ph-b', false); set('.demoTap', false); demoCur.hide(); d.style.transition = ''; });
+  q(E + 500, () => { $('fig2').innerHTML = ''; $('tryMsg').style.display = ''; });
+  q(E + 2700, () => startTry(tok));
 }
 function startTry(tok) {
+  demoCur.hide();
   const S = state.settings, d = $('demoCue');
   const q = (ms, fn) => setTimeout(() => { if (tok === seqTok && $('instr2').classList.contains('active')) fn(); }, ms);
   const set = (sel, on) => document.querySelectorAll('#instr2 ' + sel).forEach(e => e.classList.toggle('on', on));

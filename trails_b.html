@@ -51,6 +51,28 @@
   .bigmsg .box { max-width:560px; text-align:center; }
   .bigmsg h1 { font-size:1.6rem; margin-bottom:10px; }
   .demo { display:flex; gap:14px; justify-content:center; margin:18px 0; }
+  /* guided instructions (how to play, spotlight, your turn) — instruction text in light gray */
+  #demo { background:#fff; touch-action:manipulation; user-select:none; -webkit-user-select:none; overflow:hidden; }
+  #dHead { position:absolute; left:0; right:0; top:0; text-align:center; color:#9a9a9a; padding:calc(6px + env(safe-area-inset-top)) 10px 0; z-index:8; pointer-events:none; }
+  #dH0 { font-weight:700; font-size:clamp(1.35rem, 3.3vw, 2rem); line-height:1.25; color:#8f8f8f; }
+  #dL1, #dL2 { transition:opacity .5s; }
+  #dL1.off, #dL2.off { opacity:0; }
+  #dL1 { font-weight:700; font-size:clamp(1.25rem, 3vw, 1.85rem); line-height:1.25; }
+  #dL2 { font-weight:600; font-size:clamp(1.05rem, 2.5vw, 1.45rem); letter-spacing:.03em; line-height:1.3; margin-top:2px; }
+  #dTip { position:fixed; z-index:9; display:none; max-width:min(340px, 40vw); font-weight:700; font-size:clamp(1.15rem, 2.7vw, 1.6rem); line-height:1.3; color:#555; background:#fff; border:2px solid #d6d6d6; border-radius:12px; padding:12px 16px; box-shadow:0 4px 16px rgba(0,0,0,.12); pointer-events:none; }
+  .bigBtn { font-size:clamp(1.15rem, 2.7vw, 1.45rem) !important; font-weight:700; padding:14px 30px !important; border-radius:14px; border-width:2px; min-width:min(240px, 42vw); box-shadow:0 4px 14px rgba(0,0,0,.18); }
+  #dArena { position:absolute; }
+  #dMid { position:absolute; inset:0; z-index:10; background:#fff; display:none; align-items:center; justify-content:center; text-align:center; padding:20px; font-weight:700; font-size:clamp(1.6rem, 4.2vw, 2.6rem); color:#8f8f8f; }
+  #dCursor { position:absolute; left:0; top:0; z-index:9; pointer-events:none; transition:left .7s ease-in-out, top .7s ease-in-out, transform .12s; transform-origin:12% 8%; }
+  #dCursor.press { transform:scale(.8); }
+  #dCue { position:fixed; inset:0; pointer-events:none; visibility:hidden; z-index:6; }
+  #dFoot { position:absolute; left:0; right:0; bottom:calc(8px + env(safe-area-inset-bottom)); display:flex; gap:10px; justify-content:center; z-index:8; }
+  #dFoot { gap:16px; }
+  .circ.next { border-color:#1f5fbf; animation:dcPulse 1.1s ease-in-out infinite; }
+  .turnMsg { font-size:clamp(1.5rem, 4vw, 2.2rem); font-weight:700; color:#9a9a9a; margin:0 0 6px; }
+  #pOpts { position:absolute; inset:0; display:none; gap:18px; justify-content:center; align-items:center; flex-wrap:wrap; z-index:50; background:rgba(255,255,255,.72); }
+  @media (max-height:500px) { #dH0 { font-size:1.1rem; } #dL1 { font-size:1.05rem; } #dL2 { font-size:.95rem; } .bigBtn { padding:10px 22px !important; font-size:1.05rem !important; } }
+  #rotate h1, #rotate p, #rotOverlay h1, #rotOverlay p, #between h1, #between p { color:#9a9a9a; }
   /* interactive how-to-play demo */
   .ilead1 { font-size:1.1rem; margin:4px 0 6px; }
   .demoBox { position:relative; width:min(440px, 92vw); height:min(200px, 34vh); margin:6px auto 2px; border:1px dashed #ccc; border-radius:12px; touch-action:manipulation; }
@@ -96,7 +118,7 @@
 <section id="setup" class="screen active">
 <div class="panel">
   <h1>Trails B · Spatial-Cue Device Calibration</h1>
-  <p class="sub"><b>Trails B · build 2026-12-21b</b> · Configure the session, then start. All data stay in this browser until you export. Sequence: 1, A, 2, B, … 12, L (24 items). <a href="https://dlhuynh.github.io/trails-a/">Trails A version</a></p>
+  <p class="sub"><b>Trails B · build 2026-12-22a</b> · Configure the session, then start. All data stay in this browser until you export. Sequence: 1, A, 2, B, … 12, L (24 items). <a href="https://dlhuynh.github.io/trails-a/">Trails A version</a></p>
 
   <fieldset>
     <legend>Session</legend>
@@ -146,7 +168,7 @@
         </div>
       </div>
       <div class="row"><label for="cueDiam">Clear-region diameter</label>
-        <div><input id="cueDiam" type="range" min="2" max="12" step="0.5" value="5"><span class="val" id="cueDiamVal"></span></div></div>
+        <div><input id="cueDiam" type="range" min="2" max="12" step="0.5" value="3.5"><span class="val" id="cueDiamVal"></span></div></div>
       <div class="row"><label for="cueOpac">Dimming intensity</label>
         <div><input id="cueOpac" type="range" min="0.03" max="0.5" step="0.01" value="0.15"><span class="val" id="cueOpacVal"></span></div></div>
       <div class="row"><label for="cueFeather">Edge softness</label>
@@ -163,8 +185,8 @@
 
   <fieldset>
     <legend>Session structure</legend>
-    <div class="row"><label for="nPractice">Practice trials</label><input id="nPractice" type="number" min="0" max="5" value="1" style="max-width:120px"></div>
-    <div class="row"><label for="nPracticeItems">Items per practice trial</label><input id="nPracticeItems" type="number" min="3" max="24" value="8" style="max-width:120px"></div>
+    <div class="row" style="display:none"><label for="nPractice">Practice trials</label><input id="nPractice" type="number" min="0" max="5" value="1" style="max-width:120px"></div>
+    <div class="row" style="display:none"><label for="nPracticeItems">Items per practice trial</label><input id="nPracticeItems" type="number" min="3" max="24" value="8" style="max-width:120px"></div>
     <div class="row"><label for="nTest">Test trials (24 items each)</label><input id="nTest" type="number" min="1" max="20" value="1" style="max-width:120px"></div>
     <div class="row"><label for="hudOpt">Progress counter</label>
       <div><label><input id="hudOpt" type="checkbox" checked> show progress counter during trials (uncheck for a clean screen)</label></div></div>
@@ -220,6 +242,20 @@
   </div></div>
 </section>
 
+<!-- ============ GUIDED INSTRUCTIONS ============ -->
+<section id="demo" class="screen">
+  <div id="dHead"><div id="dH0" style="display:none">How to play</div><div id="dL1"></div><div id="dL2"></div></div>
+  <div id="dArena"></div>
+  <div id="dCursor"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M3 2 L3 19 L7.6 14.8 L10.8 22 L14 20.5 L10.9 13.5 L17 13.5 Z" fill="#333" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+  <div id="dCue"></div>
+  <div id="dTip"></div>
+  <div id="dMid">Watch an example</div>
+  <div id="dFoot"><button class="secondary bigBtn" id="dAgain">Repeat instruction</button><button class="bigBtn" id="dNext">Start practice</button></div>
+</section>
+<section id="turn" class="screen">
+  <div class="bigmsg"><div class="box"><p class="turnMsg" id="turnTitle">Now it’s your turn to try</p><p class="note" id="turnSub" style="color:#9a9a9a">The next circle will be highlighted to help you.</p></div></div>
+</section>
+
 <!-- ============ BETWEEN TRIALS ============ -->
 <section id="between" class="screen">
   <div class="bigmsg"><div class="box">
@@ -238,6 +274,7 @@
   <div id="arena">
   </div>
   <div id="cue"></div>
+  <div id="pOpts"></div>
 </section>
 
 <!-- ============ COUNTDOWN ============ -->
@@ -552,7 +589,6 @@ const state = {
 
 function buildPlan(s) {
   const p = [];
-  for (let i = 0; i < s.n_practice; i++) p.push({ phase: 'practice', trial_number: i + 1, n_items: s.n_practice_items });
   for (let i = 0; i < s.n_test; i++) p.push({ phase: 'test', trial_number: i + 1, n_items: N_TEST });
   return p;
 }
@@ -577,7 +613,7 @@ function placeArena() {
 }
 function updateHUD() {
   const t = state.trial; if (!t) return;
-  const label = t.phase === 'practice' ? `Practice ${t.trial_number}/${state.settings.n_practice}` : `Trial ${t.trial_number}/${state.settings.n_test}`;
+  const label = t.phase === 'tutorial' ? 'Try it' : (t.phase === 'practice' ? 'Practice' : `Trial ${t.trial_number}/${state.settings.n_test}`);
   hudEl.textContent = `${label} · ${t.nextIdx}/${t.n_items}`;
 }
 
@@ -655,9 +691,10 @@ function isLandscape() { return window.innerWidth > window.innerHeight; }
 let gateToken = 0;
 // Before a trial: if landscape is required, wait until the device is landscape and the viewport has been
 // stable for ready_delay_ms, then start. Already-landscape devices start immediately (they just pressed Start).
-function gateThenStart(spec) {
+function gateThenStart(spec) { gateThen(w => { spec._rotationWaitMs = w; runCountdown(spec); }); }
+function gateThen(next) {
   const S = state.settings;
-  if (!S.require_landscape || isLandscape()) { spec._rotationWaitMs = S.require_landscape ? 0 : null; runCountdown(spec); return; }
+  if (!S.require_landscape || isLandscape()) { next(S.require_landscape ? 0 : null); return; }
   try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
   const my = ++gateToken, t0 = now();
   let stableSince = null, lastW = 0, lastH = 0;
@@ -674,7 +711,7 @@ function gateThenStart(spec) {
       $('rotPhone').style.display = 'none'; $('rotHint').style.display = 'none';
       $('rotTitle').textContent = 'Get ready\u2026';
       $('rotText').textContent = 'Hold the phone steady.';
-      if (left <= 0) { spec._rotationWaitMs = now() - t0; runCountdown(spec); return; }
+      if (left <= 0) { next(now() - t0); return; }
     } else if (stableSince != null) {
       stableSince = null;
       $('rotTitle').textContent = 'Please turn your phone sideways';
@@ -736,6 +773,8 @@ function startTrial(spec) {
     arenaEl.appendChild(el); circleEls.push(el);
   });
   placeArena(); updateHUD();
+  $('pOpts').style.display = 'none';
+  if (t.guided) circleEls[0].classList.add('next');
   requestAnimationFrame(() => {            // let layout settle one frame
     requestAnimationFrame(ts => {
       arenaEl.style.visibility = 'visible';
@@ -758,7 +797,7 @@ function hitTest(x, y) {
 function onPointerDown(e) {
   if (!state.running || !state.trial) return;
   if ($('rotOverlay').style.display === 'flex') return;   // device rotated away from landscape: taps ignored
-  if (e.target === $('exitBtn')) return;
+  if (e.target === $('exitBtn') || (e.target.closest && e.target.closest('#pOpts'))) return;
   if (!e.isPrimary) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault();
@@ -813,6 +852,11 @@ function onPointerDown(e) {
     t.prevCorrectTs = evTs; wrongFb.hide();
     t.nextIdx++; t.errorsOnTarget = 0;
     updateHUD();
+    if (t.guided) {          // "your turn" try: highlight the next item
+      circleEls[targetIdx].classList.remove('next');
+      if (t.nextIdx < t.n_items) circleEls[t.nextIdx].classList.add('next');
+    }
+    if (t.practiceMode && t.nextIdx >= PRACTICE_STOP_AFTER) { state.running = false; abortActiveCue('practice_stop'); finalizeRows(t); practiceOptions(); return; }
     if (t.nextIdx >= t.n_items) { finishTrial(); return; }
     if (S.condition === 'Controlled') startCue(t.nextIdx, evTs);
   } else {
@@ -868,6 +912,7 @@ function finalizeRows(t) {
 
 function finishTrial() {
   const t = state.trial;
+  if (t.guided || t.practiceMode) { state.running = false; abortActiveCue('trial_end'); finalizeRows(t); practiceOptions(); return; }
   state.running = false;
   abortActiveCue('trial_end');
   finalizeRows(t);
@@ -940,6 +985,7 @@ $('task').addEventListener('pointerdown', onPointerDown, { passive: false });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state.running && state.trial) state.trial.hiddenDuring = true; });
 let resizeTimer = null;
 window.addEventListener('resize', () => {
+  if ($('demo').classList.contains('active')) demoPlace();
   if (!state.trial) { syncSettingsUI(); return; }
   if (state.running) state.trial.resized = true;
   if (state.settings && state.settings.require_landscape) {
@@ -959,7 +1005,7 @@ $('toInstr').addEventListener('click', () => {
   state.settings = S;
   $('instrCue').style.display = S.condition === 'Controlled' ? '' : 'none';
   $('instrPractice').textContent = S.n_practice ? `You will start with ${S.n_practice} short practice round${S.n_practice > 1 ? 's' : ''}.` : '';
-  show('instr'); initDemo();
+  gateThen(() => showHow());
 });
 $('instrBack').addEventListener('click', () => show('setup'));
 // Interactive demo on the instruction screen: 8 circles on fixed, well-spaced slots (labels shuffled each round);
@@ -993,7 +1039,7 @@ function demoTap(i, el) {
     el.classList.add('wrong'); setTimeout(() => el.classList.remove('wrong'), 300);
   }
 }
-$('instrStart').addEventListener('click', () => {
+function beginSession() {
   const S = state.settings;
   if (S.fullscreen && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
   state.env = browserInfo();
@@ -1015,12 +1061,123 @@ $('instrStart').addEventListener('click', () => {
     cue_onset_delay_ms: S.condition === 'Controlled' ? S.cue_onset_delay_ms : '',
     cue_first_item: S.condition === 'Controlled' ? (S.cue_first_item ? 1 : 0) : ''
   };
-  state.plan = buildPlan(S); state.planIdx = -1;
-  // skip the "between" screen for the very first practice trial (instructions already shown)
-  if (state.plan[0] && state.plan[0].phase === 'practice') { state.planIdx = 0; gateThenStart(state.plan[0]); }
-  else nextInPlan();
-});
+  state.plan = buildPlan(S); state.planIdx = 0; state.practiceRound = 0;
+}
 $('betweenGo').addEventListener('click', () => gateThenStart(state.plan[state.planIdx]));
+
+/* ---------------- guided instructions + practice ---------------- */
+// 1) How to play: all items at real-test size inside a dotted outline of the real stimulus area; an arrow cursor
+//    taps the first 6 items in order (loops). 2) Controlled condition only: what the spotlight looks like.
+// 3) "Now it's your turn to try": a full practice trial in which the next item is highlighted; after 6 correct taps
+//    the participant can Continue, Reset (new layout) or go to the test (Ready for test).
+const LBLX = LBL, N_ALL = N_TEST, PRACTICE_OPTS_AFTER = 6, PRACTICE_STOP_AFTER = 8, DEMO_STEPS = 6;
+const D = { tok: 0, stage: '', A: null, L: null, els: [] };
+function demoBuild() {
+  const A = computeArena(), L = generateLayout(N_ALL, A);
+  D.L = L; D.els = [];
+  $('dArena').innerHTML = '';
+  for (let i = 0; i < N_ALL; i++) { const el = document.createElement('div'); el.className = 'circ'; el.textContent = LBLX(i); $('dArena').appendChild(el); D.els.push(el); }
+  demoPlace();
+}
+function demoPlace() {
+  if (!D.L) return;
+  const A = D.A = demoArena(), s = Math.sqrt(A.w * A.h / N_ALL), d = s * state.settings.circle_diameter_fraction, r = d / 2, fs = Math.max(10, d * 0.46);
+  D.d = d;
+  Object.assign($('dArena').style, { left: A.left + 'px', top: A.top + 'px', width: A.w + 'px', height: A.h + 'px' });
+  D.L.pts.forEach((p, i) => Object.assign(D.els[i].style, { width: d + 'px', height: d + 'px', left: (p.nx * A.w - r) + 'px', top: (p.ny * A.h - r) + 'px', fontSize: fs + 'px' }));
+}
+function demoArena() {
+  const A = computeArena(), top = $('dHead').getBoundingClientRect().bottom + 10, bot = $('dFoot').getBoundingClientRect().top - 10;
+  if (A.top >= top && A.top + A.h <= bot) return A;
+  const h = Math.max(60, Math.min(A.h, bot - top)), w = A.w * h / A.h;
+  return { left: (window.innerWidth - w) / 2, top: Math.max(top, (top + bot - h) / 2), w, h };
+}
+const dxy = i => ({ x: D.A.left + D.L.pts[i].nx * D.A.w, y: D.A.top + D.L.pts[i].ny * D.A.h });
+function cursorTo(i, instant) {
+  const c = $('dCursor'), p = dxy(i), off = D.d * 0.18;
+  if (instant) c.style.transition = 'none';
+  c.style.left = (p.x + off - 4) + 'px'; c.style.top = (p.y + off - 3) + 'px';
+  if (instant) { void c.offsetWidth; c.style.transition = ''; }
+}
+function demoTimer(tok) { return (ms, fn) => setTimeout(() => { if (tok === D.tok && $('demo').classList.contains('active')) fn(); }, ms); }
+// How to play (one screen): items + heading only; after 2 s the instruction and the sequence fade in; then (cue condition)
+// the spotlight is held around item 1 with an explanation beside it; then "This is how it looks:" — the spotlight flashes
+// around each next item and the cursor taps it (first 6 items); then Start practice / Repeat instruction.
+function placeTip(p, R) {
+  const tip = $('dTip'); tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight, W = window.innerWidth, H = window.innerHeight;
+  let x = p.x + R * 0.8;
+  if (x + w > W - 8) x = p.x - R * 0.8 - w;
+  x = Math.max(8, Math.min(W - w - 8, x));
+  const y = Math.max(8, Math.min(H - h - 8, p.y - h / 2));
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function showHow() {
+  const tok = ++D.tok; D.stage = 'how';
+  const S = state.settings, q = demoTimer(tok), C = S.condition === 'Controlled', cue = $('dCue'), tip = $('dTip');
+  $('dL1').textContent = 'Switch between numbers and letters'; $('dL2').textContent = '1 \u2192 A \u2192 2 \u2192 B \u2192 3 \u2192 C \u2192 4 \u2192 D \u2192 5 \u2192 E \u2026';
+  $('dL1').classList.add('off'); $('dL2').classList.add('off');
+  show('demo'); demoBuild();
+  cue.style.visibility = 'hidden'; tip.style.display = 'none'; $('dCursor').style.display = 'none'; $('dMid').style.display = 'none';
+  $('dNext').style.visibility = 'hidden'; $('dAgain').style.visibility = 'hidden';
+  const R = () => S.cue_diameter_factor * D.d / 2;
+  const spot = i => { const p = dxy(i), r = R(); cue.style.background = dimGradient(p.x, p.y, r, r * S.cue_feather, S.cue_dim_alpha); };
+  q(1000, () => { $('dL1').classList.remove('off'); $('dL2').classList.remove('off'); });
+  let t = 2500;
+  if (C) {
+    q(t, () => { spot(0); cue.style.visibility = 'visible'; tip.textContent = 'A spotlight will briefly flash around the next item to help you find it.'; placeTip(dxy(0), R()); });
+    q(t + 5000, () => { cue.style.visibility = 'hidden'; tip.style.display = 'none'; });
+    t += 5600;
+  }
+  q(t, () => { $('dMid').style.display = 'flex'; });     // separate centered screen
+  t += 2200;
+  q(t, () => {
+    $('dMid').style.display = 'none';
+    const c = $('dCursor'), A = D.A; c.style.transition = 'none'; c.style.left = (A.left + A.w * 0.5) + 'px'; c.style.top = (A.top + A.h + 4) + 'px'; c.style.display = ''; void c.offsetWidth; c.style.transition = '';
+  });
+  t += 900;
+  for (let k = 0; k < DEMO_STEPS; k++) {
+    const tk = t + k * 1700;
+    if (C) q(tk, () => { spot(k); cue.style.visibility = 'visible'; setTimeout(() => { if (tok === D.tok) cue.style.visibility = 'hidden'; }, S.cue_duration_ms); });
+    q(tk + 250, () => cursorTo(k));
+    q(tk + 1100, () => { $('dCursor').classList.add('press'); D.els[k].classList.add('done'); setTimeout(() => $('dCursor').classList.remove('press'), 140); });
+  }
+  t += DEMO_STEPS * 1700 + 300;
+  q(t, () => { $('dAgain').style.visibility = 'visible'; $('dNext').style.visibility = 'visible'; });
+}
+$('dNext').addEventListener('click', () => { ++D.tok; $('dCue').style.visibility = 'hidden'; $('dTip').style.display = 'none'; $('dMid').style.display = 'none'; goPractice(); });
+$('dAgain').addEventListener('click', () => showHow());
+// Centered option overlay inside the task screen.
+function setOpts(list) {
+  const box = $('pOpts'); box.innerHTML = '';
+  for (const o of list) {
+    const b = document.createElement('button'); b.textContent = o.label; b.className = 'bigBtn' + (o.primary ? '' : ' secondary');
+    b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('click', o.fn); box.appendChild(b);
+  }
+  box.style.display = list.length ? 'flex' : 'none';
+}
+function stopTrial(reason) {
+  wrongFb.hide();
+  const t = state.trial;
+  if (t && state.running) { state.running = false; abortActiveCue(reason); finalizeRows(t); }
+  setOpts([]); circleEls.forEach(e => e.remove()); circleEls = []; state.trial = null;
+}
+function interstitial(title, sub, then) {
+  $('turnTitle').textContent = title; $('turnSub').textContent = sub; show('turn');
+  setTimeout(then, 2400);
+}
+// Practice: same as the test (spotlight in the cue condition), no highlighting; stops after 8 correct taps.
+function goPractice() {
+  stopTrial('practice_restart');
+  if (!state.sessionStartIso) beginSession();
+  state.practiceRound = (state.practiceRound || 0) + 1;
+  interstitial('Now it\u2019s your turn to practice', 'Tap in order as quickly and accurately as you can.',
+    () => gateThen(w => startTrial({ phase: 'practice', trial_number: state.practiceRound, n_items: N_ALL, practiceMode: true, _rotationWaitMs: w })));
+}
+function goTest() { stopTrial('practice_end'); state.planIdx = 0; gateThenStart(state.plan[0]); }
+function practiceOptions() {
+  setOpts([{ label: 'Start the actual test', primary: true, fn: () => goTest() }, { label: 'Repeat practice', fn: () => goPractice() }]);
+}
 $('exitBtn').addEventListener('click', () => { endSession(); });
 $('exitBtn').addEventListener('pointerdown', e => e.stopPropagation());
 
