@@ -104,7 +104,7 @@
 /* ---------------- battery configuration (the only lines that differ between the two batteries) ---------------- */
 const COND = 'Original';          // 'Controlled' (cueing) or 'Original'
 const COND_TAG = 'original';         // used in file names: cueing | original
-const BUILD = '2026-12-29b';
+const BUILD = '2026-12-29c';
 
 const TASKS = [
   { key: 'TrailsA', name: 'Trails A', file: 'trails_a.html', desc: 'Tap the numbered circles in order: 1, 2, 3, and so on.' },
@@ -186,7 +186,7 @@ window.addEventListener('message', e => {
   if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || e.data.type !== 'battery-done') return;
   const t = TASKS[S.idx], d = e.data;
   const res = { task: t, order: S.idx + 1, columns: d.columns || [], rows: d.rows || [], summary: d.summary || '', note: d.note || '', timeout: !!d.timeout,
-    filename: `${safe(S.pid)}_${COND_TAG}_${t.key}_${stamp(new Date())}.csv`, upload: 'pending', uploadMsg: '' };
+    filename: `${safe(S.pid)}_${COND_TAG}_${safe(((d.rows || [])[0] || {}).device_category || 'UnknownDevice')}_${t.key}_${stamp(new Date())}.csv`, upload: 'pending', uploadMsg: '' };
   res.csv = buildCSV(res);
   S.results.push(res);
   frame.style.display = 'none'; frame.src = 'about:blank';
